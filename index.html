@@ -2,43 +2,268 @@
 <html lang="fr">
 <head>
   <meta charset="UTF-8" />
-  <title>Vélo Propulsé - Prototype V1</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>AeroBike Lab — Simulateur de Propulsion</title>
   <style>
-    body { font-family: Arial, sans-serif; margin: 24px; background: #f4f6f9; color: #1e293b; }
-    .controls { display: flex; flex-wrap: wrap; gap: 14px; align-items: center; margin-bottom: 14px; }
-    button, select { padding: 8px 14px; font-size: 14px; cursor: pointer; }
-    canvas { background: #ffffff; border: 1px solid #cbd5e1; border-radius: 6px; display: block; }
-    .hud { margin-top: 12px; font-size: 15px; display: flex; gap: 24px; flex-wrap: wrap; }
+    :root {
+      --bg: #0f172a;
+      --panel: #1e293b;
+      --panel-border: #334155;
+      --text: #f1f5f9;
+      --muted: #94a3b8;
+      --accent: #38bdf8;
+      --accent-hover: #0ea5e9;
+      --boost: #f97316;
+      --boost-active: #ea580c;
+      --danger: #ef4444;
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      padding: 24px;
+      font-family: "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      background: radial-gradient(circle at top, #1e293b 0%, var(--bg) 70%);
+      color: var(--text);
+      display: flex;
+      justify-content: center;
+    }
+
+    .app {
+      width: 100%;
+      max-width: 960px;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+
+    header {
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+
+    header h1 {
+      margin: 0;
+      font-size: 1.5rem;
+      letter-spacing: 0.4px;
+    }
+
+    header span {
+      color: var(--accent);
+      font-size: 0.9rem;
+      font-weight: 600;
+    }
+
+    .card {
+      background: var(--panel);
+      border: 1px solid var(--panel-border);
+      border-radius: 12px;
+      padding: 16px 20px;
+      box-shadow: 0 10px 25px rgba(0, 0, 0, 0.25);
+    }
+
+    .controls-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+      gap: 16px;
+      align-items: center;
+    }
+
+    .control-group {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      font-size: 0.9rem;
+      color: var(--muted);
+    }
+
+    .control-group strong {
+      color: var(--text);
+    }
+
+    select {
+      background: #0f172a;
+      color: var(--text);
+      border: 1px solid var(--panel-border);
+      border-radius: 8px;
+      padding: 8px 10px;
+      font-size: 0.95rem;
+      cursor: pointer;
+    }
+
+    input[type="range"] {
+      width: 100%;
+      accent-color: var(--accent);
+      cursor: pointer;
+    }
+
+    .actions {
+      display: flex;
+      gap: 10px;
+      flex-wrap: wrap;
+      justify-content: flex-end;
+    }
+
+    button {
+      border: none;
+      border-radius: 8px;
+      padding: 11px 16px;
+      font-size: 0.95rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: transform 0.08s ease, background 0.15s ease;
+    }
+
+    button:active {
+      transform: scale(0.97);
+    }
+
+    #boostBtn {
+      background: var(--boost);
+      color: #fff;
+      box-shadow: 0 4px 14px rgba(249, 115, 22, 0.35);
+    }
+
+    #boostBtn.active, #boostBtn:hover {
+      background: var(--boost-active);
+    }
+
+    #resetBtn {
+      background: #334155;
+      color: var(--text);
+    }
+
+    #resetBtn:hover {
+      background: #475569;
+    }
+
+    .canvas-wrapper {
+      padding: 0;
+      overflow: hidden;
+    }
+
+    canvas {
+      display: block;
+      width: 100%;
+      height: auto;
+    }
+
+    .hud-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+      gap: 12px;
+    }
+
+    .metric {
+      background: #0f172a;
+      border: 1px solid var(--panel-border);
+      border-radius: 10px;
+      padding: 12px 14px;
+    }
+
+    .metric-label {
+      font-size: 0.78rem;
+      text-transform: uppercase;
+      letter-spacing: 0.6px;
+      color: var(--muted);
+      margin-bottom: 4px;
+    }
+
+    .metric-value {
+      font-size: 1.45rem;
+      font-weight: 700;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .metric-unit {
+      font-size: 0.85rem;
+      color: var(--muted);
+      font-weight: 500;
+    }
+
+    .tank-bar-bg {
+      margin-top: 6px;
+      width: 100%;
+      height: 8px;
+      background: #1e293b;
+      border-radius: 999px;
+      overflow: hidden;
+    }
+
+    .tank-bar-fill {
+      height: 100%;
+      width: 100%;
+      background: linear-gradient(90deg, #22c55e, #38bdf8);
+      transition: width 0.08s linear;
+    }
   </style>
 </head>
 <body>
-  <h1>Simulation Vélo Propulsé (1D)</h1>
+  <div class="app">
+    <header>
+      <h1>AeroBike Lab — Banc d'essai Propulsion</h1>
+      <span>Modèle 1D • Traînée quadratique &amp; détente réservoir</span>
+    </header>
 
-  <div class="controls">
-    <label>Propulsion :
-      <select id="mode">
-        <option value="air">Air comprimé direct</option>
-        <option value="gaz">Gaz froid régulé</option>
-        <option value="boost">Boost expérimental</option>
-      </select>
-    </label>
-    <label>Masse totale : <strong id="massVal">85</strong> kg
-      <input id="massSlider" type="range" min="65" max="140" step="1" value="85" />
-    </label>
-    <label>Pression initiale : <strong id="pressVal">100</strong> %
-      <input id="pressSlider" type="range" min="50" max="180" step="5" value="100" />
-    </label>
-    <button id="boostBtn">Maintenir poussée (ou Espace)</button>
-    <button id="resetBtn">Réinitialiser</button>
-  </div>
+    <div class="card controls-grid">
+      <div class="control-group">
+        <label for="mode">Type de propulseur</label>
+        <select id="mode">
+          <option value="air">Air comprimé direct (pression décroissante)</option>
+          <option value="gaz">Gaz froid régulé (poussée constante)</option>
+          <option value="boost">Boost expérimental (forte poussée)</option>
+        </select>
+      </div>
 
-  <canvas id="simCanvas" width="900" height="220"></canvas>
+      <div class="control-group">
+        <label for="massSlider">Masse totale : <strong id="massVal">85</strong> kg</label>
+        <input id="massSlider" type="range" min="65" max="140" step="1" value="85" />
+      </div>
 
-  <div class="hud">
-    <div>Distance : <strong id="distVal">0.0</strong> m</div>
-    <div>Vitesse : <strong id="speedVal">0.0</strong> km/h</div>
-    <div>Poussée : <strong id="thrustVal">0.0</strong> N</div>
-    <div>Réservoir : <strong id="tankVal">100</strong> %</div>
+      <div class="control-group">
+        <label for="pressSlider">Pression initiale : <strong id="pressVal">100</strong> %</label>
+        <input id="pressSlider" type="range" min="50" max="180" step="5" value="100" />
+      </div>
+
+      <div class="actions">
+        <button id="boostBtn">Maintenir poussée (Espace)</button>
+        <button id="resetBtn">Réinitialiser</button>
+      </div>
+    </div>
+
+    <div class="card canvas-wrapper">
+      <canvas id="simCanvas" width="960" height="260"></canvas>
+    </div>
+
+    <div class="hud-grid">
+      <div class="metric">
+        <div class="metric-label">Vitesse</div>
+        <div class="metric-value"><span id="speedVal">0.0</span> <span class="metric-unit">km/h</span></div>
+      </div>
+      <div class="metric">
+        <div class="metric-label">Distance parcourue</div>
+        <div class="metric-value"><span id="distVal">0.0</span> <span class="metric-unit">m</span></div>
+      </div>
+      <div class="metric">
+        <div class="metric-label">Poussée instantanée</div>
+        <div class="metric-value"><span id="thrustVal">0</span> <span class="metric-unit">N</span></div>
+      </div>
+      <div class="metric">
+        <div class="metric-label">Traînée aéro</div>
+        <div class="metric-value"><span id="dragVal">0</span> <span class="metric-unit">N</span></div>
+      </div>
+      <div class="metric">
+        <div class="metric-label">Réservoir</div>
+        <div class="metric-value"><span id="tankVal">100</span> <span class="metric-unit">%</span></div>
+        <div class="tank-bar-bg">
+          <div id="tankBar" class="tank-bar-fill"></div>
+        </div>
+      </div>
+    </div>
   </div>
 
   <script>
@@ -56,12 +281,14 @@
     const distVal = document.getElementById("distVal");
     const speedVal = document.getElementById("speedVal");
     const thrustVal = document.getElementById("thrustVal");
+    const dragVal = document.getElementById("dragVal");
     const tankVal = document.getElementById("tankVal");
+    const tankBar = document.getElementById("tankBar");
 
     const PROFILES = {
-      air:   { F0: 260, drain: 0.22, exp: 1.3 },
-      gaz:   { F0: 150, drain: 0.12, exp: 0.05 },
-      boost: { F0: 420, drain: 0.45, exp: 0.4 }
+      air:   { F0: 260, drain: 0.22, exp: 1.3,  plumeOuter: "rgba(186, 230, 253, 0.55)", plumeInner: "#ffffff" },
+      gaz:   { F0: 150, drain: 0.12, exp: 0.05, plumeOuter: "rgba(56, 189, 248, 0.65)",  plumeInner: "#e0f2fe" },
+      boost: { F0: 420, drain: 0.45, exp: 0.4,  plumeOuter: "rgba(249, 115, 22, 0.75)",  plumeInner: "#fde047" }
     };
 
     const rho = 1.225;
@@ -80,6 +307,11 @@
       return Number(pressSlider.value) / 100;
     }
 
+    function setThrusting(state) {
+      thrusting = state;
+      boostBtn.classList.toggle("active", state);
+    }
+
     function resetSim() {
       x = 0;
       v = 0;
@@ -95,62 +327,131 @@
       resetSim();
     });
 
-    boostBtn.addEventListener("mousedown", () => thrusting = true);
-    window.addEventListener("mouseup", () => thrusting = false);
-    boostBtn.addEventListener("touchstart", (e) => { e.preventDefault(); thrusting = true; });
-    window.addEventListener("touchend", () => thrusting = false);
-    window.addEventListener("keydown", (e) => { if (e.code === "Space") { e.preventDefault(); thrusting = true; } });
-    window.addEventListener("keyup", (e) => { if (e.code === "Space") thrusting = false; });
+    boostBtn.addEventListener("mousedown", () => setThrusting(true));
+    window.addEventListener("mouseup", () => setThrusting(false));
+    boostBtn.addEventListener("touchstart", (e) => { e.preventDefault(); setThrusting(true); });
+    window.addEventListener("touchend", () => setThrusting(false));
+    window.addEventListener("keydown", (e) => {
+      if (e.code === "Space") {
+        e.preventDefault();
+        setThrusting(true);
+      }
+    });
+    window.addEventListener("keyup", (e) => {
+      if (e.code === "Space") setThrusting(false);
+    });
     resetBtn.addEventListener("click", resetSim);
     modeSelect.addEventListener("change", resetSim);
 
-    function drawBike(bikeScreenX, groundY, wheelAngle, F_thrust) {
-      const wheelR = 13;
-      const rearX = bikeScreenX - 20;
-      const frontX = bikeScreenX + 20;
-      const wheelY = groundY - wheelR;
+    function drawBackground(xMeters, groundY) {
+      // Ciel dégradé
+      const sky = ctx.createLinearGradient(0, 0, 0, groundY);
+      sky.addColorStop(0, "#0c4a6e");
+      sky.addColorStop(1, "#38bdf8");
+      ctx.fillStyle = sky;
+      ctx.fillRect(0, 0, canvas.width, groundY);
 
-      // Jet / flamme du propulseur à l'arrière
-      if (F_thrust > 0) {
-        const flameLen = Math.min(90, F_thrust / 4.5);
+      // Reliefs lointains (parallaxe lente)
+      ctx.fillStyle = "#0369a1";
+      const hillPeriod = 320;
+      const hillShift = (xMeters * 1.5) % hillPeriod;
+      for (let hx = -hillPeriod; hx < canvas.width + hillPeriod; hx += hillPeriod) {
         ctx.beginPath();
-        ctx.moveTo(rearX - 12, wheelY - 15);
-        ctx.lineTo(rearX - 12 - flameLen, wheelY - 21);
-        ctx.lineTo(rearX - 12 - flameLen, wheelY - 9);
-        ctx.closePath();
-        ctx.fillStyle = "#f97316";
+        ctx.moveTo(hx - hillShift, groundY);
+        ctx.quadraticCurveTo(hx - hillShift + hillPeriod * 0.5, groundY - 55, hx - hillShift + hillPeriod, groundY);
         ctx.fill();
       }
 
-      // Réservoir cylindrique arrière
-      ctx.fillStyle = "#0284c7";
-      ctx.fillRect(rearX - 14, wheelY - 21, 20, 9);
+      // Poteaux d'arrière-plan (parallaxe moyenne)
+      const postSpacing = 180;
+      const postShift = (xMeters * 5) % postSpacing;
+      ctx.strokeStyle = "rgba(255, 255, 255, 0.28)";
+      ctx.lineWidth = 2;
+      for (let px = -postSpacing; px < canvas.width + postSpacing; px += postSpacing) {
+        const drawX = px - postShift;
+        ctx.beginPath();
+        ctx.moveTo(drawX, groundY);
+        ctx.lineTo(drawX, groundY - 38);
+        ctx.stroke();
+      }
 
-      // Roues + rayons qui tournent
+      // Route asphaltée
+      ctx.fillStyle = "#1e293b";
+      ctx.fillRect(0, groundY, canvas.width, canvas.height - groundY);
+
+      // Ligne blanche supérieure de la route
+      ctx.strokeStyle = "#e2e8f0";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(0, groundY);
+      ctx.lineTo(canvas.width, groundY);
+      ctx.stroke();
+    }
+
+    function drawBikeAndRider(bikeScreenX, groundY, wheelAngle, F_thrust, prof) {
+      const wheelR = 15;
+      const rearX = bikeScreenX - 24;
+      const frontX = bikeScreenX + 24;
+      const wheelY = groundY - wheelR;
+
+      // Panache de poussée (cône externe + coeur interne)
+      if (F_thrust > 0) {
+        const jitter = (Math.random() - 0.5) * 6;
+        const flameLen = Math.min(130, 20 + F_thrust / 3.8 + jitter);
+        const nozzleX = rearX - 16;
+        const nozzleY = wheelY - 18;
+
+        ctx.beginPath();
+        ctx.moveTo(nozzleX, nozzleY - 3);
+        ctx.lineTo(nozzleX - flameLen, nozzleY - 12);
+        ctx.lineTo(nozzleX - flameLen, nozzleY + 12);
+        ctx.lineTo(nozzleX, nozzleY + 3);
+        ctx.closePath();
+        ctx.fillStyle = prof.plumeOuter;
+        ctx.fill();
+
+        ctx.beginPath();
+        ctx.moveTo(nozzleX, nozzleY - 2);
+        ctx.lineTo(nozzleX - flameLen * 0.55, nozzleY - 5);
+        ctx.lineTo(nozzleX - flameLen * 0.55, nozzleY + 5);
+        ctx.lineTo(nozzleX, nozzleY + 2);
+        ctx.closePath();
+        ctx.fillStyle = prof.plumeInner;
+        ctx.fill();
+      }
+
+      // Roues + pneus + rayons
       [rearX, frontX].forEach((wx) => {
         ctx.beginPath();
         ctx.arc(wx, wheelY, wheelR, 0, Math.PI * 2);
         ctx.strokeStyle = "#0f172a";
-        ctx.lineWidth = 2.5;
+        ctx.lineWidth = 3.5;
         ctx.stroke();
 
-        for (let i = 0; i < 2; i++) {
-          const ang = wheelAngle + (i * Math.PI) / 2;
+        ctx.beginPath();
+        ctx.arc(wx, wheelY, wheelR - 2.5, 0, Math.PI * 2);
+        ctx.strokeStyle = "#cbd5e1";
+        ctx.lineWidth = 1;
+        ctx.stroke();
+
+        for (let i = 0; i < 3; i++) {
+          const ang = wheelAngle + (i * Math.PI) / 3;
           ctx.beginPath();
-          ctx.moveTo(wx - Math.cos(ang) * wheelR, wheelY - Math.sin(ang) * wheelR);
-          ctx.lineTo(wx + Math.cos(ang) * wheelR, wheelY + Math.sin(ang) * wheelR);
-          ctx.lineWidth = 1.2;
+          ctx.moveTo(wx - Math.cos(ang) * (wheelR - 2), wheelY - Math.sin(ang) * (wheelR - 2));
+          ctx.lineTo(wx + Math.cos(ang) * (wheelR - 2), wheelY + Math.sin(ang) * (wheelR - 2));
+          ctx.strokeStyle = "#94a3b8";
+          ctx.lineWidth = 1;
           ctx.stroke();
         }
       });
 
-      // Cadre, fourche, guidon et selle
+      // Cadre du vélo
       const bbX = bikeScreenX - 3;
       const bbY = wheelY - 1;
-      const seatX = bikeScreenX - 10;
-      const seatY = wheelY - 20;
-      const headX = bikeScreenX + 11;
-      const headY = wheelY - 21;
+      const seatX = bikeScreenX - 11;
+      const seatY = wheelY - 23;
+      const headX = bikeScreenX + 13;
+      const headY = wheelY - 24;
 
       ctx.beginPath();
       ctx.moveTo(rearX, wheelY);
@@ -163,16 +464,51 @@
       ctx.moveTo(frontX, wheelY);
       ctx.lineTo(headX, headY);
       ctx.lineTo(headX + 6, headY - 5);
-      ctx.strokeStyle = "#dc2626";
-      ctx.lineWidth = 2.5;
+      ctx.strokeStyle = "#ef4444";
+      ctx.lineWidth = 2.8;
       ctx.stroke();
 
+      // Réservoir cylindrique + tuyère arrière
+      ctx.fillStyle = "#38bdf8";
+      ctx.fillRect(rearX - 13, wheelY - 23, 21, 9);
+      ctx.fillStyle = "#334155";
+      ctx.fillRect(rearX - 17, wheelY - 21, 4, 5);
+
+      // Cycliste en position aérodynamique
+      const hipX = seatX;
+      const hipY = seatY - 3;
+      const shoulderX = headX + 2;
+      const shoulderY = headY - 16;
+
+      // Jambe
       ctx.beginPath();
-      ctx.moveTo(seatX - 6, seatY - 1);
-      ctx.lineTo(seatX + 6, seatY - 1);
-      ctx.strokeStyle = "#0f172a";
-      ctx.lineWidth = 3;
+      ctx.moveTo(hipX, hipY);
+      ctx.lineTo(bbX + 3, bbY - 4);
+      ctx.strokeStyle = "#1e293b";
+      ctx.lineWidth = 3.5;
       ctx.stroke();
+
+      // Torse
+      ctx.beginPath();
+      ctx.moveTo(hipX, hipY);
+      ctx.lineTo(shoulderX, shoulderY);
+      ctx.strokeStyle = "#f8fafc";
+      ctx.lineWidth = 4.5;
+      ctx.stroke();
+
+      // Bras vers le guidon
+      ctx.beginPath();
+      ctx.moveTo(shoulderX, shoulderY + 1);
+      ctx.lineTo(headX + 6, headY - 5);
+      ctx.strokeStyle = "#f8fafc";
+      ctx.lineWidth = 2.8;
+      ctx.stroke();
+
+      // Casque aérodynamique
+      ctx.beginPath();
+      ctx.arc(shoulderX + 6, shoulderY - 5, 5.5, 0, Math.PI * 2);
+      ctx.fillStyle = "#facc15";
+      ctx.fill();
     }
 
     function step() {
@@ -193,46 +529,48 @@
       v = Math.max(0, v + a * dt);
       x += v * dt;
 
-      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      const groundY = 195;
+      drawBackground(x, groundY);
 
-      const groundY = 165;
-      ctx.beginPath();
-      ctx.moveTo(0, groundY);
-      ctx.lineTo(canvas.width, groundY);
-      ctx.strokeStyle = "#475569";
-      ctx.lineWidth = 2;
-      ctx.stroke();
-
-      // Défilement immédiat du sol dès x > 0
-      const scale = 12; // 12 pixels par mètre pour bien voir la vitesse
-      const bikeScreenX = 160;
+      // Graduations de distance sur la route
+      const scale = 12;
+      const bikeScreenX = 200;
       const offsetX = x * scale;
 
-      const firstMark = Math.max(0, Math.floor((x - 15) / 5) * 5);
-      const lastMark = Math.ceil((x + 80) / 5) * 5;
+      const firstMark = Math.max(0, Math.floor((x - 20) / 5) * 5);
+      const lastMark = Math.ceil((x + 85) / 5) * 5;
 
       for (let mMark = firstMark; mMark <= lastMark; mMark += 5) {
         const screenX = mMark * scale - offsetX + bikeScreenX;
         if (screenX >= 0 && screenX <= canvas.width) {
           ctx.beginPath();
           ctx.moveTo(screenX, groundY);
-          ctx.lineTo(screenX, groundY + 8);
-          ctx.strokeStyle = "#475569";
-          ctx.lineWidth = 1.5;
+          ctx.lineTo(screenX, groundY + 10);
+          ctx.strokeStyle = "#94a3b8";
+          ctx.lineWidth = 2;
           ctx.stroke();
-          ctx.fillStyle = "#64748b";
-          ctx.font = "11px Arial";
-          ctx.fillText(mMark + "m", screenX - 10, groundY + 22);
+
+          ctx.fillStyle = "#cbd5e1";
+          ctx.font = "12px Segoe UI, Arial";
+          ctx.fillText(mMark + " m", screenX - 12, groundY + 26);
         }
       }
 
       const wheelAngle = x / 0.35;
-      drawBike(bikeScreenX, groundY, wheelAngle, F_thrust);
+      drawBikeAndRider(bikeScreenX, groundY, wheelAngle, F_thrust, prof);
 
+      // Mise à jour du tableau de bord
       distVal.textContent = x.toFixed(1);
       speedVal.textContent = (v * 3.6).toFixed(1);
       thrustVal.textContent = F_thrust.toFixed(0);
-      tankVal.textContent = Math.round(tank * 100);
+      dragVal.textContent = F_drag.toFixed(0);
+
+      const tankPct = Math.round(tank * 100);
+      tankVal.textContent = tankPct;
+      tankBar.style.width = tankPct + "%";
+      tankBar.style.background = tankPct > 25
+        ? "linear-gradient(90deg, #22c55e, #38bdf8)"
+        : "linear-gradient(90deg, #ef4444, #f97316)";
 
       requestAnimationFrame(step);
     }
