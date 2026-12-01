@@ -1,0 +1,243 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8" />
+  <title>Vélo Propulsé - Prototype V1</title>
+  <style>
+    body { font-family: Arial, sans-serif; margin: 24px; background: #f4f6f9; color: #1e293b; }
+    .controls { display: flex; flex-wrap: wrap; gap: 14px; align-items: center; margin-bottom: 14px; }
+    button, select { padding: 8px 14px; font-size: 14px; cursor: pointer; }
+    canvas { background: #ffffff; border: 1px solid #cbd5e1; border-radius: 6px; display: block; }
+    .hud { margin-top: 12px; font-size: 15px; display: flex; gap: 24px; flex-wrap: wrap; }
+  </style>
+</head>
+<body>
+  <h1>Simulation Vélo Propulsé (1D)</h1>
+
+  <div class="controls">
+    <label>Propulsion :
+      <select id="mode">
+        <option value="air">Air comprimé direct</option>
+        <option value="gaz">Gaz froid régulé</option>
+        <option value="boost">Boost expérimental</option>
+      </select>
+    </label>
+    <label>Masse totale : <strong id="massVal">85</strong> kg
+      <input id="massSlider" type="range" min="65" max="140" step="1" value="85" />
+    </label>
+    <label>Pression initiale : <strong id="pressVal">100</strong> %
+      <input id="pressSlider" type="range" min="50" max="180" step="5" value="100" />
+    </label>
+    <button id="boostBtn">Maintenir poussée (ou Espace)</button>
+    <button id="resetBtn">Réinitialiser</button>
+  </div>
+
+  <canvas id="simCanvas" width="900" height="220"></canvas>
+
+  <div class="hud">
+    <div>Distance : <strong id="distVal">0.0</strong> m</div>
+    <div>Vitesse : <strong id="speedVal">0.0</strong> km/h</div>
+    <div>Poussée : <strong id="thrustVal">0.0</strong> N</div>
+    <div>Réservoir : <strong id="tankVal">100</strong> %</div>
+  </div>
+
+  <script>
+    const canvas = document.getElementById("simCanvas");
+    const ctx = canvas.getContext("2d");
+
+    const modeSelect = document.getElementById("mode");
+    const massSlider = document.getElementById("massSlider");
+    const pressSlider = document.getElementById("pressSlider");
+    const massVal = document.getElementById("massVal");
+    const pressVal = document.getElementById("pressVal");
+    const boostBtn = document.getElementById("boostBtn");
+    const resetBtn = document.getElementById("resetBtn");
+
+    const distVal = document.getElementById("distVal");
+    const speedVal = document.getElementById("speedVal");
+    const thrustVal = document.getElementById("thrustVal");
+    const tankVal = document.getElementById("tankVal");
+
+    const PROFILES = {
+      air:   { F0: 260, drain: 0.22, exp: 1.3 },
+      gaz:   { F0: 150, drain: 0.12, exp: 0.05 },
+      boost: { F0: 420, drain: 0.45, exp: 0.4 }
+    };
+
+    const rho = 1.225;
+    const CxS = 0.40;
+    const Crr = 0.005;
+    const g = 9.81;
+    const dt = 0.02;
+
+    let x = 0, v = 0, tank = 1.0, thrusting = false;
+
+    function getMass() {
+      return Number(massSlider.value);
+    }
+
+    function getPressureFactor() {
+      return Number(pressSlider.value) / 100;
+    }
+
+    function resetSim() {
+      x = 0;
+      v = 0;
+      tank = 1.0;
+    }
+
+    massSlider.addEventListener("input", () => {
+      massVal.textContent = massSlider.value;
+    });
+
+    pressSlider.addEventListener("input", () => {
+      pressVal.textContent = pressSlider.value;
+      resetSim();
+    });
+
+    boostBtn.addEventListener("mousedown", () => thrusting = true);
+    window.addEventListener("mouseup", () => thrusting = false);
+    boostBtn.addEventListener("touchstart", (e) => { e.preventDefault(); thrusting = true; });
+    window.addEventListener("touchend", () => thrusting = false);
+    window.addEventListener("keydown", (e) => { if (e.code === "Space") { e.preventDefault(); thrusting = true; } });
+    window.addEventListener("keyup", (e) => { if (e.code === "Space") thrusting = false; });
+    resetBtn.addEventListener("click", resetSim);
+    modeSelect.addEventListener("change", resetSim);
+
+    function drawBike(bikeScreenX, groundY, wheelAngle, F_thrust) {
+      const wheelR = 13;
+      const rearX = bikeScreenX - 20;
+      const frontX = bikeScreenX + 20;
+      const wheelY = groundY - wheelR;
+
+      // Jet / flamme du propulseur à l'arrière
+      if (F_thrust > 0) {
+        const flameLen = Math.min(90, F_thrust / 4.5);
+        ctx.beginPath();
+        ctx.moveTo(rearX - 12, wheelY - 15);
+        ctx.lineTo(rearX - 12 - flameLen, wheelY - 21);
+        ctx.lineTo(rearX - 12 - flameLen, wheelY - 9);
+        ctx.closePath();
+        ctx.fillStyle = "#f97316";
+        ctx.fill();
+      }
+
+      // Réservoir cylindrique arrière
+      ctx.fillStyle = "#0284c7";
+      ctx.fillRect(rearX - 14, wheelY - 21, 20, 9);
+
+      // Roues + rayons qui tournent
+      [rearX, frontX].forEach((wx) => {
+        ctx.beginPath();
+        ctx.arc(wx, wheelY, wheelR, 0, Math.PI * 2);
+        ctx.strokeStyle = "#0f172a";
+        ctx.lineWidth = 2.5;
+        ctx.stroke();
+
+        for (let i = 0; i < 2; i++) {
+          const ang = wheelAngle + (i * Math.PI) / 2;
+          ctx.beginPath();
+          ctx.moveTo(wx - Math.cos(ang) * wheelR, wheelY - Math.sin(ang) * wheelR);
+          ctx.lineTo(wx + Math.cos(ang) * wheelR, wheelY + Math.sin(ang) * wheelR);
+          ctx.lineWidth = 1.2;
+          ctx.stroke();
+        }
+      });
+
+      // Cadre, fourche, guidon et selle
+      const bbX = bikeScreenX - 3;
+      const bbY = wheelY - 1;
+      const seatX = bikeScreenX - 10;
+      const seatY = wheelY - 20;
+      const headX = bikeScreenX + 11;
+      const headY = wheelY - 21;
+
+      ctx.beginPath();
+      ctx.moveTo(rearX, wheelY);
+      ctx.lineTo(bbX, bbY);
+      ctx.lineTo(headX, headY);
+      ctx.lineTo(seatX, seatY);
+      ctx.closePath();
+      ctx.moveTo(seatX, seatY);
+      ctx.lineTo(bbX, bbY);
+      ctx.moveTo(frontX, wheelY);
+      ctx.lineTo(headX, headY);
+      ctx.lineTo(headX + 6, headY - 5);
+      ctx.strokeStyle = "#dc2626";
+      ctx.lineWidth = 2.5;
+      ctx.stroke();
+
+      ctx.beginPath();
+      ctx.moveTo(seatX - 6, seatY - 1);
+      ctx.lineTo(seatX + 6, seatY - 1);
+      ctx.strokeStyle = "#0f172a";
+      ctx.lineWidth = 3;
+      ctx.stroke();
+    }
+
+    function step() {
+      const m = getMass();
+      const pressFactor = getPressureFactor();
+      const prof = PROFILES[modeSelect.value];
+      let F_thrust = 0;
+
+      if (thrusting && tank > 0) {
+        F_thrust = prof.F0 * pressFactor * Math.pow(tank, prof.exp);
+        tank = Math.max(0, tank - prof.drain * dt);
+      }
+
+      const F_drag = 0.5 * rho * CxS * v * v;
+      const F_roll = v > 0.01 ? Crr * m * g : 0;
+
+      const a = (F_thrust - F_drag - F_roll) / m;
+      v = Math.max(0, v + a * dt);
+      x += v * dt;
+
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+      const groundY = 165;
+      ctx.beginPath();
+      ctx.moveTo(0, groundY);
+      ctx.lineTo(canvas.width, groundY);
+      ctx.strokeStyle = "#475569";
+      ctx.lineWidth = 2;
+      ctx.stroke();
+
+      // Défilement immédiat du sol dès x > 0
+      const scale = 12; // 12 pixels par mètre pour bien voir la vitesse
+      const bikeScreenX = 160;
+      const offsetX = x * scale;
+
+      const firstMark = Math.max(0, Math.floor((x - 15) / 5) * 5);
+      const lastMark = Math.ceil((x + 80) / 5) * 5;
+
+      for (let mMark = firstMark; mMark <= lastMark; mMark += 5) {
+        const screenX = mMark * scale - offsetX + bikeScreenX;
+        if (screenX >= 0 && screenX <= canvas.width) {
+          ctx.beginPath();
+          ctx.moveTo(screenX, groundY);
+          ctx.lineTo(screenX, groundY + 8);
+          ctx.strokeStyle = "#475569";
+          ctx.lineWidth = 1.5;
+          ctx.stroke();
+          ctx.fillStyle = "#64748b";
+          ctx.font = "11px Arial";
+          ctx.fillText(mMark + "m", screenX - 10, groundY + 22);
+        }
+      }
+
+      const wheelAngle = x / 0.35;
+      drawBike(bikeScreenX, groundY, wheelAngle, F_thrust);
+
+      distVal.textContent = x.toFixed(1);
+      speedVal.textContent = (v * 3.6).toFixed(1);
+      thrustVal.textContent = F_thrust.toFixed(0);
+      tankVal.textContent = Math.round(tank * 100);
+
+      requestAnimationFrame(step);
+    }
+
+    step();
+  </script>
+</body>
+</html>
