@@ -527,6 +527,8 @@
         externalModel.position.x -= center.x;
         externalModel.position.z -= center.z;
         externalModel.position.y -= scaledBox.min.y;
+        // Aligne le vélo dans l'axe de la route (teste Math.PI / 2 ou -Math.PI / 2)
+        externalModel.rotation.y = Math.PI / 2;
         scene.add(externalModel);
 
         // Masque le vélo procédural une fois le modèle .glb chargé
