@@ -40,6 +40,7 @@
     #boostBtn { background: var(--boost); }
     #boostBtn.active { background: #ea580c; }
     #camBtn { background: #0284c7; }
+    #pauseBtn.active { background: #ca8a04; }
     #propulsorPageBtn { background: #0369a1; }
     #viewport {
       position: relative;
@@ -73,7 +74,7 @@
   <div class="app">
     <header>
       <h1>AeroBike Lab 3D — Banc d'essai Propulsion</h1>
-      <span>Rendu WebGL Three.js • Ciel dynamique, nuages &amp; flux d'air</span>
+      <span>Rendu WebGL Three.js • Relief ondulé, textures &amp; contrôles</span>
     </header>
 
     <div class="card controls">
@@ -100,9 +101,9 @@
       <div class="actions">
         <button id="boostBtn" type="button">Poussée (Espace)</button>
         <button id="camBtn" type="button">Caméra : 3/4</button>
+        <button id="pauseBtn" type="button">Pause</button>
         <button id="resetBtn" type="button">Reset</button>
         <button id="propulsorPageBtn" type="button">Étudier le propulseur</button>
-        <button id="pauseBtn" type="button">Pause</button>
       </div>
     </div>
 
@@ -162,7 +163,7 @@
     renderer.setSize(width, height);
     container.appendChild(renderer.domElement);
 
-    // Dôme de ciel en dégradé
+    // Ciel en dégradé
     function createSkyTexture() {
       const c = document.createElement("canvas");
       c.width = 64;
@@ -186,7 +187,7 @@
     );
     scene.add(skyDome);
 
-    // Soleil visible + lumière directionnelle synchronisée
+    // Soleil + lumières
     const sunMesh = new THREE.Mesh(
       new THREE.SphereGeometry(4.2, 20, 20),
       new THREE.MeshBasicMaterial({ color: 0xfef08a, fog: false })
@@ -208,7 +209,7 @@
     sunLight.shadow.camera.bottom = -d;
     scene.add(sunLight);
 
-    // Nuages en altitude
+    // Nuages
     const clouds = [];
     const cloudMat = new THREE.MeshStandardMaterial({
       color: 0xf8fafc,
@@ -246,7 +247,7 @@
       clouds.push(createCloud(cx, cy, cz, 1.1 + (i % 3) * 0.35));
     }
 
-    // Textures procédurales (CanvasTexture)
+    // Textures procédurales
     function createAsphaltTexture() {
       const c = document.createElement("canvas");
       c.width = 256;
@@ -344,7 +345,7 @@
     const tireTex = createTireTexture();
     const tankTex = createTankTexture();
 
-    // Sol texturé + piste asphaltée texturée + bordures
+    // Sol, piste et bordures
     const ground = new THREE.Mesh(
       new THREE.PlaneGeometry(260, 320),
       new THREE.MeshStandardMaterial({ map: grassTex, bumpMap: grassTex, bumpScale: 0.02, roughness: 0.95 })
@@ -370,7 +371,7 @@
       scene.add(curb);
     });
 
-    // Repères de piste défilants
+    // Repères de piste
     const markers = [];
     const stripeMat = new THREE.MeshBasicMaterial({ color: 0xf8fafc });
     const postMat = new THREE.MeshStandardMaterial({ color: 0x38bdf8, roughness: 0.4, metalness: 0.3 });
@@ -404,7 +405,8 @@
       }
       markers.push({ stripe, post, tree, baseZ: zPos });
     }
-    // Reliefs latéraux (collines basses en fond/bas-côtés) et balises des deux côtés
+
+    // Balises droites + reliefs latéraux ondulés
     const sidePosts = [];
     const sidePostMat = new THREE.MeshStandardMaterial({ color: 0xf97316, roughness: 0.45, metalness: 0.25 });
     for (let i = 0; i < 32; i++) {
@@ -424,14 +426,11 @@
 
       const pos = geo.attributes.position;
       for (let i = 0; i < pos.count; i++) {
-        const lx = pos.getX(i); // de -stripW/2 à +stripW/2
-        const lz = pos.getZ(i); // de -stripL/2 à +stripL/2
-
-        // Distance croissante depuis le bord intérieur de la bande (0 près de la piste, 1 loin)
+        const lx = pos.getX(i);
+        const lz = pos.getZ(i);
         const edgeFactor = Math.min(1, Math.max(0, (lx + stripW / 2) / stripW));
         const smoothEdge = edgeFactor * edgeFactor * (3 - 2 * edgeFactor);
 
-        // Ondulations douces et irrégulières (sans forme de dôme isolé)
         const wave1 = Math.sin(lz * 0.045 + lx * 0.08) * 1.4;
         const wave2 = Math.cos(lz * 0.11 - lx * 0.14) * 0.65;
         const wave3 = Math.sin(lz * 0.02 + side * 1.7) * 1.1;
@@ -439,7 +438,6 @@
         const y = Math.max(0, (wave1 + wave2 + wave3 + 1.2) * smoothEdge);
         pos.setY(i, y);
       }
-
       geo.computeVertexNormals();
 
       const stripTex = grassTex.clone();
@@ -455,12 +453,9 @@
       });
 
       const mesh = new THREE.Mesh(geo, mat);
-      // Positionne la bande juste à l'extérieur des bordures (+-2.75)
       const offsetFromRoad = 2.75 + stripW / 2;
       mesh.position.set(side * offsetFromRoad, 0, 0);
-      if (side < 0) {
-        mesh.scale.x = -1;
-      }
+      if (side < 0) mesh.scale.x = -1;
       mesh.receiveShadow = true;
       scene.add(mesh);
       return { mesh, tex: stripTex };
@@ -469,46 +464,7 @@
     const leftTerrain = createTerrainStrip(-1);
     const rightTerrain = createTerrainStrip(1);
 
-      const tex = new THREE.CanvasTexture(c);
-      tex.wrapS = THREE.RepeatWrapping;
-      tex.wrapT = THREE.ClampToEdgeWrapping;
-      tex.colorSpace = THREE.SRGBColorSpace;
-      return tex;
-    }
-
-    const hillTex = createHillTexture();
-    const hillPalette = [0x86efac, 0x6ee7b7, 0x93c5fd, 0xa7f3d0];
-    const hills = [];
-
-    for (let i = 0; i < 18; i++) {
-      const side = i % 2 === 0 ? 1 : -1;
-      const radius = 6.5 + (i % 4) * 3.8;
-      const heightHill = 2.0 + (i % 3) * 1.4;
-
-      // Dôme lissé (hémisphère supérieur aplati)
-      const hillGeo = new THREE.SphereGeometry(radius, 28, 18, 0, Math.PI * 2, 0, Math.PI * 0.5);
-      hillGeo.scale(1.15, heightHill / radius, 1.0);
-      hillGeo.computeVertexNormals();
-
-      const hillMat = new THREE.MeshStandardMaterial({
-        map: hillTex,
-        bumpMap: hillTex,
-        bumpScale: 0.04,
-        color: hillPalette[i % hillPalette.length],
-        roughness: 0.92,
-        metalness: 0.03
-      });
-
-      const hill = new THREE.Mesh(hillGeo, hillMat);
-      const hx = side * (17 + (i % 4) * 7.5);
-      const hz = -12 - i * 11;
-      hill.position.set(hx, 0, hz);
-      hill.receiveShadow = true;
-      scene.add(hill);
-      hills.push({ mesh: hill, baseX: hx, baseZ: hz });
-    }
-
-    // Filets d'air / particules de vent autour du vélo
+    // Filets d'air
     const airStreaks = [];
     const streakGeo = new THREE.BoxGeometry(0.015, 0.015, 1.1);
     const streakMat = new THREE.MeshBasicMaterial({ color: 0xe0f2fe, transparent: true, opacity: 0.35 });
@@ -516,13 +472,13 @@
       const mesh = new THREE.Mesh(streakGeo, streakMat);
       const sx = (Math.random() - 0.5) * 2.4;
       const sy = 0.45 + Math.random() * 1.35;
-      const sz = -Math.random() * 14;
+      const sz = -Math.random() * 16;
       mesh.position.set(sx, sy, sz);
       scene.add(mesh);
-      airStreaks.push({ mesh, baseX: sx, baseY: sy, phase: Math.random() * 14 });
+      airStreaks.push({ mesh, baseX: sx, baseY: sy, phase: Math.random() * 16 });
     }
 
-    // Groupe Vélo + Cycliste + Propulseur
+    // Vélo + Cycliste + Propulseur
     const bikeGroup = new THREE.Group();
     scene.add(bikeGroup);
 
@@ -714,9 +670,10 @@
     const pressSlider = document.getElementById("pressSlider");
     const boostBtn = document.getElementById("boostBtn");
     const camBtn = document.getElementById("camBtn");
+    const pauseBtn = document.getElementById("pauseBtn");
     const resetBtn = document.getElementById("resetBtn");
     const propulsorPageBtn = document.getElementById("propulsorPageBtn");
-    const pauseBtn = document.getElementById("pauseBtn");
+
     let paused = false;
 
     const PROFILES = {
@@ -744,6 +701,12 @@
       updateCamera();
     });
 
+    pauseBtn.addEventListener("click", () => {
+      paused = !paused;
+      pauseBtn.classList.toggle("active", paused);
+      pauseBtn.textContent = paused ? "Reprendre" : "Pause";
+    });
+
     pedalSpeedSlider.addEventListener("input", () => document.getElementById("pedalSpeedVal").textContent = pedalSpeedSlider.value);
     massSlider.addEventListener("input", () => document.getElementById("massVal").textContent = massSlider.value);
     pressSlider.addEventListener("input", () => { document.getElementById("pressVal").textContent = pressSlider.value; resetSim(); });
@@ -764,10 +727,6 @@
     }
     resetBtn.addEventListener("click", resetSim);
     modeSelect.addEventListener("change", resetSim);
-    pauseBtn.addEventListener("click", () => {
-      paused = !paused;
-      pauseBtn.textContent = paused ? "Reprendre" : "Pause";
-    });
 
     function saveSimState() {
       localStorage.setItem("aerobike_state", JSON.stringify({
@@ -784,22 +743,18 @@
       window.open("propulseur.html", "_blank");
     });
 
-     function animate() {
+    function animate() {
       if (paused) {
         renderer.render(scene, camera);
         requestAnimationFrame(animate);
         return;
       }
+
       elapsed += dt;
       const vTarget = Number(pedalSpeedSlider.value) / 3.6;
       const m = Number(massSlider.value);
       const pressFactor = Number(pressSlider.value) / 100;
       const prof = PROFILES[modeSelect.value];
-      const geom = JSON.parse(localStorage.getItem("aerobike_geometry") || "{}");
-      const thrustMult = typeof geom.thrustMult === "number" ? geom.thrustMult : 1.0;
-      const cxSDelta = typeof geom.cxSDelta === "number" ? geom.cxSDelta : 0.0;
-      const enduranceMult = typeof geom.enduranceMult === "number" ? geom.enduranceMult : 1.0;
-      const effectiveCxS = Math.max(0.18, 0.40 + cxSDelta);
 
       const F_pedal = (vTarget > 0 && v < vTarget) ? Math.min(115, (vTarget - v) * 45 + 22) : 0;
       let F_thrust = 0;
@@ -810,7 +765,6 @@
 
       const F_drag = 0.5 * 1.225 * 0.40 * v * v;
       const F_roll = v > 0.01 ? 0.005 * m * 9.81 : 0;
-      // Décélération plus franche quand la cible de pédalage est à 0 km/h et qu'il n'y a pas de poussée
       const F_brake = (vTarget === 0 && F_thrust === 0 && v > 0.01) ? Math.min(180, v * 35 + 45) : 0;
       v = Math.max(0, v + ((F_pedal + F_thrust - F_drag - F_roll - F_brake) / m) * dt);
       x += v * dt;
@@ -821,7 +775,7 @@
       pedalAngle += wheelDelta * 0.85;
       updateLegs(pedalAngle);
 
-      // Soleil qui avance avec la distance et s'élève/descend doucement
+      // Soleil
       const sunCycle = (x * 0.008) % (Math.PI * 2);
       const sunX = 16 + Math.cos(sunCycle) * 10;
       const sunY = Math.max(7, 14 + Math.sin(sunCycle) * 8);
@@ -829,7 +783,7 @@
       sunMesh.position.set(sunX, sunY, sunZ);
       sunLight.position.set(sunX * 0.75, sunY * 1.3, 10);
 
-      // Nuages qui dérivent lentement et défilent avec la route
+      // Nuages
       const cloudLoop = 140;
       const cloudShift = x * 0.35;
       clouds.forEach((cl) => {
@@ -839,9 +793,11 @@
         cl.group.position.z = wrapped;
       });
 
-      // Défilement des textures de sol/route (sens validé avec 0.2)
+      // Défilement sol, route et reliefs
       asphaltTex.offset.y = (x * 0.2) % 1;
       grassTex.offset.y = (x * 0.12) % 1;
+      leftTerrain.tex.offset.y = (x * 0.12) % 1;
+      rightTerrain.tex.offset.y = (x * 0.12) % 1;
 
       const loopLen = 160;
       const shift = x % loopLen;
@@ -852,27 +808,24 @@
         mk.post.position.z = z;
         if (mk.tree) mk.tree.position.z = z - 2;
       });
-       sidePosts.forEach((sp) => {
+
+      sidePosts.forEach((sp) => {
         let z = sp.baseZ + shift;
         if (z > 12) z -= loopLen;
         sp.mesh.position.z = z;
       });
 
-     leftTerrain.tex.offset.y = (x * 0.12) % 1;
-      rightTerrain.tex.offset.y = (x * 0.12) % 1;
+      // Filets d'air
+      const speedFactor = Math.min(1, v / 14);
+      streakMat.opacity = 0.06 + speedFactor * 0.35;
+      const streakSpeed = 6 + v * 3.0;
+      airStreaks.forEach((st) => {
+        st.phase = (st.phase + streakSpeed * dt) % 16;
+        st.mesh.position.z = -12 + st.phase;
+        st.mesh.scale.z = 0.4 + speedFactor * 1.5;
+      });
 
-      
-     // Filets d'air : l'air arrive de l'avant (-Z) et file vers l'arrière (+Z)
-    const speedFactor = Math.min(1, v / 14);
-    streakMat.opacity = 0.06 + speedFactor * 0.35;
-    const streakSpeed = 6 + v * 3.0;
-    airStreaks.forEach((st) => {
-    st.phase = (st.phase + streakSpeed * dt) % 16;
-    // Défile de l'avant (-12) vers l'arrière (+4) pour suivre le flux d'air relatif
-    st.mesh.position.z = -12 + st.phase;
-    st.mesh.scale.z = 0.4 + speedFactor * 1.5;
-    });
-
+      // Panache de poussée
       plumeGroup.visible = F_thrust > 0;
       if (F_thrust > 0) {
         outerConeMat.color.setHex(prof.outer);
