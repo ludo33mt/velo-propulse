@@ -204,7 +204,7 @@
   <div class="app">
     <header>
       <h1>AeroBike Lab — Banc d'essai Propulsion</h1>
-      <span>Pédalage continu + Boost modulable</span>
+      <span>Vitesse pédaleur réglable + Boost modulable</span>
     </header>
 
     <div class="card controls-grid">
@@ -218,8 +218,8 @@
       </div>
 
       <div class="control-group">
-        <label for="pedalSlider">Pédalage de base : <strong id="pedalVal">100</strong> %</label>
-        <input id="pedalSlider" type="range" min="0" max="150" step="5" value="100" />
+        <label for="pedalSpeedSlider">Vitesse pédaleur : <strong id="pedalSpeedVal">20</strong> km/h</label>
+        <input id="pedalSpeedSlider" type="range" min="0" max="45" step="1" value="20" />
       </div>
 
       <div class="control-group">
@@ -278,11 +278,11 @@
     const ctx = canvas.getContext("2d");
 
     const modeSelect = document.getElementById("mode");
-    const pedalSlider = document.getElementById("pedalSlider");
+    const pedalSpeedSlider = document.getElementById("pedalSpeedSlider");
     const massSlider = document.getElementById("massSlider");
     const pressSlider = document.getElementById("pressSlider");
 
-    const pedalVal = document.getElementById("pedalVal");
+    const pedalSpeedVal = document.getElementById("pedalSpeedVal");
     const massVal = document.getElementById("massVal");
     const pressVal = document.getElementById("pressVal");
 
@@ -311,16 +311,16 @@
 
     let x = 0, v = 0, tank = 1.0, pedalAngle = 0, thrusting = false;
 
+    function getTargetPedalSpeedMs() {
+      return Number(pedalSpeedSlider.value) / 3.6;
+    }
+
     function getMass() {
       return Number(massSlider.value);
     }
 
     function getPressureFactor() {
       return Number(pressSlider.value) / 100;
-    }
-
-    function getPedalFactor() {
-      return Number(pedalSlider.value) / 100;
     }
 
     function setThrusting(state) {
@@ -335,8 +335,8 @@
       pedalAngle = 0;
     }
 
-    pedalSlider.addEventListener("input", () => {
-      pedalVal.textContent = pedalSlider.value;
+    pedalSpeedSlider.addEventListener("input", () => {
+      pedalSpeedVal.textContent = pedalSpeedSlider.value;
     });
 
     massSlider.addEventListener("input", () => {
@@ -481,7 +481,6 @@
       ctx.lineWidth = 2.8;
       ctx.stroke();
 
-      // Pédalier et manivelle animée
       const crankR = 5.5;
       const pedalX = bbX + Math.cos(pAngle) * crankR;
       const pedalY = bbY + Math.sin(pAngle) * crankR;
@@ -492,13 +491,11 @@
       ctx.lineWidth = 2;
       ctx.stroke();
 
-      // Réservoir cylindrique + tuyère arrière
       ctx.fillStyle = "#38bdf8";
       ctx.fillRect(rearX - 13, wheelY - 23, 21, 9);
       ctx.fillStyle = "#334155";
       ctx.fillRect(rearX - 17, wheelY - 21, 4, 5);
 
-      // Cycliste
       const hipX = seatX;
       const hipY = seatY - 3;
       const shoulderX = headX + 2;
@@ -532,14 +529,17 @@
     }
 
     function step() {
+      const vTargetPedal = getTargetPedalSpeedMs();
       const m = getMass();
       const pressFactor = getPressureFactor();
-      const pedalFactor = getPedalFactor();
       const prof = PROFILES[modeSelect.value];
 
-      // Pédalage de base : force ~65 N à 100%, s'atténuant doucement au-delà de 14 m/s (~50 km/h)
-      const cadenceAttenuation = Math.max(0.1, 1 - v / 18);
-      const F_pedal = 65 * pedalFactor * cadenceAttenuation;
+      // Force de pédalage visant directement la vitesse choisie (en km/h)
+      let F_pedal = 0;
+      if (vTargetPedal > 0 && v < vTargetPedal) {
+        const diff = vTargetPedal - v;
+        F_pedal = Math.min(115, diff * 45 + 22);
+      }
 
       let F_thrust = 0;
       if (thrusting && tank > 0) {
@@ -554,8 +554,8 @@
       v = Math.max(0, v + a * dt);
       x += v * dt;
 
-      // Cadence de pédalage liée à la vitesse (minimum léger pour rester vivant)
-      pedalAngle += (2.2 + v * 0.45) * dt;
+      // Mouvement naturel de jambe lié à l'avance du vélo
+      pedalAngle += (v / 0.35) * dt;
 
       const groundY = 195;
       drawBackground(x, groundY);
