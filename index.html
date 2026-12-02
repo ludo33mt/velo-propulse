@@ -416,18 +416,70 @@
       sidePosts.push({ mesh: rightPost, baseZ: zPos });
     }
 
-    const hillMat = new THREE.MeshStandardMaterial({ color: 0x1b362d, roughness: 0.95, metalness: 0.02 });
+    function createHillTexture() {
+      const c = document.createElement("canvas");
+      c.width = 256;
+      c.height = 256;
+      const g = c.getContext("2d");
+
+      // Dégradé vertical : base plus dense et sombre, sommet plus lumineux
+      const grad = g.createLinearGradient(0, 256, 0, 0);
+      grad.addColorStop(0.0, "#143326");
+      grad.addColorStop(0.65, "#23533b");
+      grad.addColorStop(1.0, "#3b7a57");
+      g.fillStyle = grad;
+      g.fillRect(0, 0, 256, 256);
+
+      // Taches organiques douces pour casser l'uniformité
+      for (let i = 0; i < 90; i++) {
+        const px = Math.random() * 256;
+        const py = Math.random() * 256;
+        const rad = 8 + Math.random() * 24;
+        g.fillStyle = i % 2 === 0
+          ? "rgba(134, 239, 172, 0.06)"
+          : "rgba(15, 23, 42, 0.12)";
+        g.beginPath();
+        g.arc(px, py, rad, 0, Math.PI * 2);
+        g.fill();
+      }
+
+      const tex = new THREE.CanvasTexture(c);
+      tex.wrapS = THREE.RepeatWrapping;
+      tex.wrapT = THREE.ClampToEdgeWrapping;
+      tex.colorSpace = THREE.SRGBColorSpace;
+      return tex;
+    }
+
+    const hillTex = createHillTexture();
+    const hillPalette = [0x86efac, 0x6ee7b7, 0x93c5fd, 0xa7f3d0];
     const hills = [];
+
     for (let i = 0; i < 18; i++) {
       const side = i % 2 === 0 ? 1 : -1;
-      const radius = 5 + (i % 4) * 3.5;
-      const heightHill = 2.2 + (i % 3) * 1.6;
-      const hill = new THREE.Mesh(new THREE.ConeGeometry(radius, heightHill, 10), hillMat);
-      const hx = side * (16 + (i % 4) * 7);
+      const radius = 6.5 + (i % 4) * 3.8;
+      const heightHill = 2.0 + (i % 3) * 1.4;
+
+      // Dôme lissé (hémisphère supérieur aplati)
+      const hillGeo = new THREE.SphereGeometry(radius, 28, 18, 0, Math.PI * 2, 0, Math.PI * 0.5);
+      hillGeo.scale(1.15, heightHill / radius, 1.0);
+      hillGeo.computeVertexNormals();
+
+      const hillMat = new THREE.MeshStandardMaterial({
+        map: hillTex,
+        bumpMap: hillTex,
+        bumpScale: 0.04,
+        color: hillPalette[i % hillPalette.length],
+        roughness: 0.92,
+        metalness: 0.03
+      });
+
+      const hill = new THREE.Mesh(hillGeo, hillMat);
+      const hx = side * (17 + (i % 4) * 7.5);
       const hz = -12 - i * 11;
-      hill.position.set(hx, heightHill * 0.42, hz);
+      hill.position.set(hx, 0, hz);
+      hill.receiveShadow = true;
       scene.add(hill);
-      hills.push({ mesh: hill, baseX: hx, baseZ: hz, heightHill });
+      hills.push({ mesh: hill, baseX: hx, baseZ: hz });
     }
 
     // Filets d'air / particules de vent autour du vélo
