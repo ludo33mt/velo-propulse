@@ -539,6 +539,36 @@
         // Pas de fichier .glb trouvé (ou erreur réseau/CORS) : on garde le rendu procédural
         bikeGroup.visible = true;
       }
+      
+    );
+    let externalCyclist = null;
+
+    gltfLoader.load(
+      "./assets/cyclist.glb",
+      (gltf) => {
+        externalCyclist = gltf.scene;
+        externalCyclist.traverse((child) => {
+          if (child.isMesh) {
+            child.castShadow = true;
+            child.receiveShadow = true;
+          }
+        });
+
+        const cBox = new THREE.Box3().setFromObject(externalCyclist);
+        const cSize = new THREE.Vector3();
+        cBox.getSize(cSize);
+        const cMax = Math.max(cSize.x, cSize.y, cSize.z) || 1;
+        externalCyclist.scale.setScalar(1.35 / cMax);
+
+        externalCyclist.rotation.y = Math.PI / 2;
+        externalCyclist.position.set(0, 0.55, 0.05);
+
+        scene.add(externalCyclist);
+      },
+      undefined,
+      () => {
+        // Pas de cyclist.glb : rien de cassé
+      }
     );
     scene.add(bikeGroup);
 
