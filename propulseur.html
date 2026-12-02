@@ -1,0 +1,378 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>AeroBike Lab — Étude du Propulseur</title>
+  <style>
+    :root {
+      --bg: #0f172a;
+      --panel: #1e293b;
+      --border: #334155;
+      --text: #f1f5f9;
+      --muted: #94a3b8;
+      --accent: #38bdf8;
+      --boost: #f97316;
+      --good: #22c55e;
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      padding: 24px;
+      font-family: "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      background: radial-gradient(circle at top, #1e293b 0%, var(--bg) 75%);
+      color: var(--text);
+      display: flex;
+      justify-content: center;
+    }
+
+    .app {
+      width: 100%;
+      max-width: 1040px;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+
+    header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 12px;
+    }
+
+    header h1 { margin: 0; font-size: 1.45rem; }
+
+    a.btn-back {
+      color: var(--text);
+      text-decoration: none;
+      background: #334155;
+      padding: 9px 14px;
+      border-radius: 8px;
+      font-weight: 600;
+      font-size: 0.9rem;
+    }
+
+    a.btn-back:hover { background: #475569; }
+
+    .card {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 16px 20px;
+      box-shadow: 0 10px 25px rgba(0, 0, 0, 0.25);
+    }
+
+    .grid-controls {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+      gap: 16px;
+    }
+
+    .control {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      color: var(--muted);
+      font-size: 0.9rem;
+    }
+
+    .control strong { color: var(--text); }
+
+    select, input[type="range"] {
+      width: 100%;
+      accent-color: var(--accent);
+    }
+
+    select {
+      background: #0f172a;
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 8px 10px;
+      font-size: 0.92rem;
+    }
+
+    canvas {
+      display: block;
+      width: 100%;
+      height: auto;
+      border-radius: 8px;
+    }
+
+    .stats {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+      gap: 12px;
+    }
+
+    .stat {
+      background: #0f172a;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 12px 14px;
+    }
+
+    .stat .label {
+      font-size: 0.78rem;
+      text-transform: uppercase;
+      color: var(--muted);
+      margin-bottom: 4px;
+    }
+
+    .stat .val {
+      font-size: 1.35rem;
+      font-weight: 700;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .notes {
+      color: var(--muted);
+      font-size: 0.92rem;
+      line-height: 1.5;
+      margin: 0;
+    }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <header>
+      <h1>Banc d'étude du Propulseur (Vue agrandie)</h1>
+      <a class="btn-back" href="index.html">← Retour à la piste</a>
+    </header>
+
+    <div class="card grid-controls">
+      <div class="control">
+        <label for="nozzleType">Profil de tuyère</label>
+        <select id="nozzleType">
+          <option value="straight">Tube droit simple (pertes de détente)</option>
+          <option value="convergent">Tuyère convergente (jet accéléré)</option>
+          <option value="laval">Profil type De Laval (meilleure détente)</option>
+        </select>
+      </div>
+
+      <div class="control">
+        <label for="fairingType">Carénage du réservoir</label>
+        <select id="fairingType">
+          <option value="cylinder">Cylindre brut (traînée modérée)</option>
+          <option value="streamlined">Ogive profilée (traînée réduite)</option>
+          <option value="wide">Gros volume / double (plus de gaz, plus de traînée)</option>
+        </select>
+      </div>
+
+      <div class="control">
+        <label for="ratioSlider">Rapport de col / détente : <strong id="ratioVal">1.4</strong></label>
+        <input id="ratioSlider" type="range" min="1.0" max="2.4" step="0.1" value="1.4" />
+      </div>
+
+      <div class="control">
+        <label for="angleSlider">Inclinaison du jet : <strong id="angleVal">0</strong>°</label>
+        <input id="angleSlider" type="range" min="-15" max="15" step="1" value="0" />
+      </div>
+    </div>
+
+    <div class="card" style="padding: 12px;">
+      <canvas id="nozzleCanvas" width="1000" height="320"></canvas>
+    </div>
+
+    <div class="stats">
+      <div class="stat">
+        <div class="label">Rendement tuyère</div>
+        <div class="val" id="effVal">82 %</div>
+      </div>
+      <div class="stat">
+        <div class="label">Poussée utile (à 100 % tank)</div>
+        <div class="val" id="thrustEstVal">245 N</div>
+      </div>
+      <div class="stat">
+        <div class="label">Gain / perte traînée Δ(Cx·S)</div>
+        <div class="val" id="dragDeltaVal">+0.02 m²</div>
+      </div>
+      <div class="stat">
+        <div class="label">Autonomie relative</div>
+        <div class="val" id="enduranceVal">1.00×</div>
+      </div>
+    </div>
+
+    <div class="card">
+      <p class="notes">
+        <strong>Lecture physique simplifiée :</strong> la poussée nette d'un jet dépend du débit de fluide et de sa vitesse d'éjection ($\approx \dot{m}_{\text{eff}} \cdot v_e$).
+        Un profil mieux adapté augmente la conversion de pression en vitesse de jet, mais une tuyère trop ouverte vide le réservoir plus vite et un carénage volumineux augmente la traînée aérodynamique à haute vitesse.
+      </p>
+    </div>
+  </div>
+
+  <script>
+    const canvas = document.getElementById("nozzleCanvas");
+    const ctx = canvas.getContext("2d");
+
+    const nozzleType = document.getElementById("nozzleType");
+    const fairingType = document.getElementById("fairingType");
+    const ratioSlider = document.getElementById("ratioSlider");
+    const angleSlider = document.getElementById("angleSlider");
+
+    const ratioVal = document.getElementById("ratioVal");
+    const angleVal = document.getElementById("angleVal");
+    const effVal = document.getElementById("effVal");
+    const thrustEstVal = document.getElementById("thrustEstVal");
+    const dragDeltaVal = document.getElementById("dragDeltaVal");
+    const enduranceVal = document.getElementById("enduranceVal");
+
+    const saved = JSON.parse(localStorage.getItem("aerobike_state") || "{}");
+    const pressFactor = (saved.pressPct || 100) / 100;
+    const baseF0 = saved.mode === "boost" ? 420 : (saved.mode === "gaz" ? 150 : 260);
+
+    let flowPhase = 0;
+
+    function computeModel() {
+      const ratio = Number(ratioSlider.value);
+      const angleDeg = Number(angleSlider.value);
+      const angleRad = (angleDeg * Math.PI) / 180;
+
+      const nozzleBaseEff = {
+        straight: 0.68,
+        convergent: 0.82,
+        laval: 0.92
+      }[nozzleType.value];
+
+      // Optimal autour de ratio = 1.6 pour la détente simplifiée
+      const ratioPenalty = Math.min(0.22, Math.pow(ratio - 1.6, 2) * 0.12);
+      const efficiency = Math.max(0.45, Math.min(0.97, nozzleBaseEff - ratioPenalty));
+
+      const fairingSpec = {
+        cylinder:   { dCxS: 0.03, capFactor: 1.00, noseLen: 18, bodyH: 76 },
+        streamlined:{ dCxS: -0.02, capFactor: 1.05, noseLen: 52, bodyH: 72 },
+        wide:       { dCxS: 0.08, capFactor: 1.35, noseLen: 26, bodyH: 96 }
+      }[fairingType.value];
+
+      const flowFactor = (0.65 + 0.35 * ratio) * fairingSpec.capFactor;
+      const thrustNet = baseF0 * pressFactor * efficiency * (0.75 + 0.25 * ratio) * Math.cos(angleRad);
+      const enduranceMult = 1 / Math.max(0.35, flowFactor * 0.85);
+
+      return {
+        ratio,
+        angleDeg,
+        angleRad,
+        efficiency,
+        fairingSpec,
+        thrustNet,
+        enduranceMult
+      };
+    }
+
+    function drawPropulsor(m) {
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+      // Fond grille technique
+      ctx.fillStyle = "#0b1220";
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+      ctx.strokeStyle = "rgba(148, 163, 184, 0.08)";
+      ctx.lineWidth = 1;
+      for (let gx = 0; gx < canvas.width; gx += 40) {
+        ctx.beginPath(); ctx.moveTo(gx, 0); ctx.lineTo(gx, canvas.height); ctx.stroke();
+      }
+      for (let gy = 0; gy < canvas.height; gy += 40) {
+        ctx.beginPath(); ctx.moveTo(0, gy); ctx.lineTo(canvas.width, gy); ctx.stroke();
+      }
+
+      const centerY = 160;
+      const tankLeft = 170;
+      const tankRight = 470;
+      const halfH = m.fairingSpec.bodyH / 2;
+      const nose = m.fairingSpec.noseLen;
+
+      // Réservoir (avec nez profilé à gauche)
+      ctx.beginPath();
+      ctx.moveTo(tankLeft + nose, centerY - halfH);
+      ctx.quadraticCurveTo(tankLeft, centerY, tankLeft + nose, centerY + halfH);
+      ctx.lineTo(tankRight, centerY + halfH);
+      ctx.lineTo(tankRight, centerY - halfH);
+      ctx.closePath();
+      ctx.fillStyle = "rgba(56, 189, 248, 0.16)";
+      ctx.fill();
+      ctx.strokeStyle = "#38bdf8";
+      ctx.lineWidth = 2.5;
+      ctx.stroke();
+
+      // Tuyère orientable à droite du réservoir
+      ctx.save();
+      ctx.translate(tankRight, centerY);
+      ctx.rotate(m.angleRad);
+
+      const throatHalf = Math.max(10, 26 / Math.sqrt(m.ratio));
+      const exitHalf = Math.min(54, throatHalf * m.ratio);
+      const nozzleLen = 135;
+
+      ctx.beginPath();
+      if (nozzleType.value === "straight") {
+        ctx.moveTo(0, -halfH * 0.75);
+        ctx.lineTo(nozzleLen, -halfH * 0.75);
+        ctx.moveTo(0, halfH * 0.75);
+        ctx.lineTo(nozzleLen, halfH * 0.75);
+      } else if (nozzleType.value === "convergent") {
+        ctx.moveTo(0, -halfH * 0.75);
+        ctx.lineTo(nozzleLen, -throatHalf);
+        ctx.moveTo(0, halfH * 0.75);
+        ctx.lineTo(nozzleLen, throatHalf);
+      } else {
+        // Profil type De Laval : convergence puis divergence
+        ctx.moveTo(0, -halfH * 0.75);
+        ctx.quadraticCurveTo(nozzleLen * 0.35, -throatHalf, nozzleLen * 0.5, -throatHalf);
+        ctx.quadraticCurveTo(nozzleLen * 0.75, -throatHalf, nozzleLen, -exitHalf);
+
+        ctx.moveTo(0, halfH * 0.75);
+        ctx.quadraticCurveTo(nozzleLen * 0.35, throatHalf, nozzleLen * 0.5, throatHalf);
+        ctx.quadraticCurveTo(nozzleLen * 0.75, throatHalf, nozzleLen, exitHalf);
+      }
+      ctx.strokeStyle = "#f97316";
+      ctx.lineWidth = 3.5;
+      ctx.stroke();
+
+      // Lignes de flux / particules de gaz accélérées
+      const jetSpread = nozzleType.value === "straight" ? halfH * 0.6 : exitHalf * 0.85;
+      const jetSpeed = 140 + m.efficiency * 260;
+      for (let i = 0; i < 14; i++) {
+        const u = ((flowPhase * (jetSpeed / 260) + i / 14) % 1);
+        const px = 20 + u * (nozzleLen + 260);
+        const yOffset = Math.sin(i * 1.9 + flowPhase * 4) * (jetSpread * (0.35 + 0.65 * u));
+        const alpha = Math.max(0, 1 - u * 0.95);
+
+        ctx.fillStyle = `rgba(253, 224, 71, ${alpha.toFixed(2)})`;
+        ctx.beginPath();
+        ctx.arc(px, yOffset, 3.2, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      ctx.restore();
+
+      // Légende directe sur le schéma
+      ctx.fillStyle = "#cbd5e1";
+      ctx.font = "13px Segoe UI, Arial";
+      ctx.fillText("Entrée / Carénage", tankLeft, 34);
+      ctx.fillText("Réservoir", (tankLeft + tankRight) / 2 - 28, 34);
+      ctx.fillText("Tuyère & détente", tankRight + 15, 34);
+
+      effVal.textContent = Math.round(m.efficiency * 100) + " %";
+      thrustEstVal.textContent = Math.max(0, m.thrustNet).toFixed(0) + " N";
+      const sign = m.fairingSpec.dCxS >= 0 ? "+" : "";
+      dragDeltaVal.textContent = sign + m.fairingSpec.dCxS.toFixed(2) + " m²";
+      enduranceVal.textContent = m.enduranceMult.toFixed(2) + "×";
+    }
+
+    function loop() {
+      ratioVal.textContent = Number(ratioSlider.value).toFixed(1);
+      angleVal.textContent = angleSlider.value;
+
+      const m = computeModel();
+      drawPropulsor(m);
+      flowPhase = (flowPhase + 0.015) % 1;
+      requestAnimationFrame(loop);
+    }
+
+    loop();
+  </script>
+</body>
+</html>
