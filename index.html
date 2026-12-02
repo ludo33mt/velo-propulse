@@ -508,8 +508,25 @@
         });
 
         // Ajustement d'échelle et d'orientation par défaut (à adapter selon ton modèle)
-        externalModel.scale.setScalar(1.0);
-        externalModel.position.set(0, 0, 0);
+        // 1. Mesure la taille brute du modèle .glb
+        const rawBox = new THREE.Box3().setFromObject(externalModel);
+        const rawSize = new THREE.Vector3();
+        rawBox.getSize(rawSize);
+
+        // 2. Met la plus grande dimension (~longueur du vélo) autour de 1.85 m
+        const maxDim = Math.max(rawSize.x, rawSize.y, rawSize.z) || 1;
+        const targetLength = 1.85;
+        externalModel.scale.setScalar(targetLength / maxDim);
+
+        // 3. Recalcule la boîte après mise à l'échelle et pose le bas sur y = 0
+        externalModel.updateMatrixWorld(true);
+        const scaledBox = new THREE.Box3().setFromObject(externalModel);
+        const center = new THREE.Vector3();
+        scaledBox.getCenter(center);
+
+        externalModel.position.x -= center.x;
+        externalModel.position.z -= center.z;
+        externalModel.position.y -= scaledBox.min.y;
         scene.add(externalModel);
 
         // Masque le vélo procédural une fois le modèle .glb chargé
