@@ -627,6 +627,7 @@
     const helmet = new THREE.Mesh(
       new THREE.SphereGeometry(0.13, 18, 18),
       new THREE.MeshPhysicalMaterial({ color: 0xfacc15, metalness: 0.1, roughness: 0.25, clearcoat: 0.9, clearcoatRoughness: 0.1 })
+      );
     helmet.position.set(0, 1.36, -0.20);
     helmet.castShadow = true;
     bikeGroup.add(helmet);
