@@ -130,7 +130,7 @@
   <script type="module">
     import * as THREE from "three";
     import { RoomEnvironment } from "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/environments/RoomEnvironment.js";
-
+    import { GLTFLoader } from "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/loaders/GLTFLoader.js";
     const container = document.getElementById("viewport");
     const fallbackMsg = document.getElementById("fallbackMsg");
 
@@ -486,6 +486,41 @@
 
     // Vélo + Cycliste + Propulseur
     const bikeGroup = new THREE.Group();
+    // Option B : chargement optionnel d'un modèle externe (.glb / .gltf)
+    const gltfLoader = new GLTFLoader();
+    const EXTERNAL_MODEL_URL = "./assets/bike.glb"; // Place ton fichier .glb ici (ou laisse-le absent)
+    let externalModel = null;
+    const externalWheels = [];
+
+    gltfLoader.load(
+      EXTERNAL_MODEL_URL,
+      (gltf) => {
+        externalModel = gltf.scene;
+        externalModel.traverse((child) => {
+          if (child.isMesh) {
+            child.castShadow = true;
+            child.receiveShadow = true;
+            // Repère optionnel si ton modèle 3D nomme ses roues "Wheel" ou "wheel"
+            if (/wheel|roue/i.test(child.name)) {
+              externalWheels.push(child);
+            }
+          }
+        });
+
+        // Ajustement d'échelle et d'orientation par défaut (à adapter selon ton modèle)
+        externalModel.scale.setScalar(1.0);
+        externalModel.position.set(0, 0, 0);
+        scene.add(externalModel);
+
+        // Masque le vélo procédural une fois le modèle .glb chargé
+        bikeGroup.visible = false;
+      },
+      undefined,
+      () => {
+        // Pas de fichier .glb trouvé (ou erreur réseau/CORS) : on garde le rendu procédural
+        bikeGroup.visible = true;
+      }
+    );
     scene.add(bikeGroup);
 
     const tireGeo = new THREE.TorusGeometry(0.35, 0.045, 14, 32);
@@ -793,6 +828,11 @@
       const wheelDelta = (v * dt) / 0.35;
       rearWheel.rotation.x -= wheelDelta;
       frontWheel.rotation.x -= wheelDelta;
+      if (externalModel && externalWheels.length > 0) {
+        externalWheels.forEach((w) => {
+          w.rotation.x -= wheelDelta;
+        });
+      }
       pedalAngle += wheelDelta * 0.85;
       updateLegs(pedalAngle);
 
