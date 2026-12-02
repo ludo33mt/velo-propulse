@@ -12,10 +12,8 @@
       --text: #f1f5f9;
       --muted: #94a3b8;
       --accent: #38bdf8;
-      --accent-hover: #0ea5e9;
       --boost: #f97316;
       --boost-active: #ea580c;
-      --danger: #ef4444;
     }
 
     * { box-sizing: border-box; }
@@ -68,7 +66,7 @@
 
     .controls-grid {
       display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+      grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
       gap: 16px;
       align-items: center;
     }
@@ -154,7 +152,7 @@
 
     .hud-grid {
       display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+      grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
       gap: 12px;
     }
 
@@ -206,7 +204,7 @@
   <div class="app">
     <header>
       <h1>AeroBike Lab — Banc d'essai Propulsion</h1>
-      <span>Modèle 1D • Traînée quadratique &amp; détente réservoir</span>
+      <span>Pédalage continu + Boost modulable</span>
     </header>
 
     <div class="card controls-grid">
@@ -217,6 +215,11 @@
           <option value="gaz">Gaz froid régulé (poussée constante)</option>
           <option value="boost">Boost expérimental (forte poussée)</option>
         </select>
+      </div>
+
+      <div class="control-group">
+        <label for="pedalSlider">Pédalage de base : <strong id="pedalVal">100</strong> %</label>
+        <input id="pedalSlider" type="range" min="0" max="150" step="5" value="100" />
       </div>
 
       <div class="control-group">
@@ -249,7 +252,11 @@
         <div class="metric-value"><span id="distVal">0.0</span> <span class="metric-unit">m</span></div>
       </div>
       <div class="metric">
-        <div class="metric-label">Poussée instantanée</div>
+        <div class="metric-label">Pédalage</div>
+        <div class="metric-value"><span id="pedalForceVal">0</span> <span class="metric-unit">N</span></div>
+      </div>
+      <div class="metric">
+        <div class="metric-label">Poussée boost</div>
         <div class="metric-value"><span id="thrustVal">0</span> <span class="metric-unit">N</span></div>
       </div>
       <div class="metric">
@@ -271,15 +278,20 @@
     const ctx = canvas.getContext("2d");
 
     const modeSelect = document.getElementById("mode");
+    const pedalSlider = document.getElementById("pedalSlider");
     const massSlider = document.getElementById("massSlider");
     const pressSlider = document.getElementById("pressSlider");
+
+    const pedalVal = document.getElementById("pedalVal");
     const massVal = document.getElementById("massVal");
     const pressVal = document.getElementById("pressVal");
+
     const boostBtn = document.getElementById("boostBtn");
     const resetBtn = document.getElementById("resetBtn");
 
     const distVal = document.getElementById("distVal");
     const speedVal = document.getElementById("speedVal");
+    const pedalForceVal = document.getElementById("pedalForceVal");
     const thrustVal = document.getElementById("thrustVal");
     const dragVal = document.getElementById("dragVal");
     const tankVal = document.getElementById("tankVal");
@@ -297,7 +309,7 @@
     const g = 9.81;
     const dt = 0.02;
 
-    let x = 0, v = 0, tank = 1.0, thrusting = false;
+    let x = 0, v = 0, tank = 1.0, pedalAngle = 0, thrusting = false;
 
     function getMass() {
       return Number(massSlider.value);
@@ -305,6 +317,10 @@
 
     function getPressureFactor() {
       return Number(pressSlider.value) / 100;
+    }
+
+    function getPedalFactor() {
+      return Number(pedalSlider.value) / 100;
     }
 
     function setThrusting(state) {
@@ -316,7 +332,12 @@
       x = 0;
       v = 0;
       tank = 1.0;
+      pedalAngle = 0;
     }
+
+    pedalSlider.addEventListener("input", () => {
+      pedalVal.textContent = pedalSlider.value;
+    });
 
     massSlider.addEventListener("input", () => {
       massVal.textContent = massSlider.value;
@@ -344,14 +365,12 @@
     modeSelect.addEventListener("change", resetSim);
 
     function drawBackground(xMeters, groundY) {
-      // Ciel dégradé
       const sky = ctx.createLinearGradient(0, 0, 0, groundY);
       sky.addColorStop(0, "#0c4a6e");
       sky.addColorStop(1, "#38bdf8");
       ctx.fillStyle = sky;
       ctx.fillRect(0, 0, canvas.width, groundY);
 
-      // Reliefs lointains (parallaxe lente)
       ctx.fillStyle = "#0369a1";
       const hillPeriod = 320;
       const hillShift = (xMeters * 1.5) % hillPeriod;
@@ -362,7 +381,6 @@
         ctx.fill();
       }
 
-      // Poteaux d'arrière-plan (parallaxe moyenne)
       const postSpacing = 180;
       const postShift = (xMeters * 5) % postSpacing;
       ctx.strokeStyle = "rgba(255, 255, 255, 0.28)";
@@ -375,11 +393,9 @@
         ctx.stroke();
       }
 
-      // Route asphaltée
       ctx.fillStyle = "#1e293b";
       ctx.fillRect(0, groundY, canvas.width, canvas.height - groundY);
 
-      // Ligne blanche supérieure de la route
       ctx.strokeStyle = "#e2e8f0";
       ctx.lineWidth = 2;
       ctx.beginPath();
@@ -388,13 +404,12 @@
       ctx.stroke();
     }
 
-    function drawBikeAndRider(bikeScreenX, groundY, wheelAngle, F_thrust, prof) {
+    function drawBikeAndRider(bikeScreenX, groundY, wheelAngle, pAngle, F_thrust, prof) {
       const wheelR = 15;
       const rearX = bikeScreenX - 24;
       const frontX = bikeScreenX + 24;
       const wheelY = groundY - wheelR;
 
-      // Panache de poussée (cône externe + coeur interne)
       if (F_thrust > 0) {
         const jitter = (Math.random() - 0.5) * 6;
         const flameLen = Math.min(130, 20 + F_thrust / 3.8 + jitter);
@@ -420,7 +435,6 @@
         ctx.fill();
       }
 
-      // Roues + pneus + rayons
       [rearX, frontX].forEach((wx) => {
         ctx.beginPath();
         ctx.arc(wx, wheelY, wheelR, 0, Math.PI * 2);
@@ -445,7 +459,6 @@
         }
       });
 
-      // Cadre du vélo
       const bbX = bikeScreenX - 3;
       const bbY = wheelY - 1;
       const seatX = bikeScreenX - 11;
@@ -468,27 +481,36 @@
       ctx.lineWidth = 2.8;
       ctx.stroke();
 
+      // Pédalier et manivelle animée
+      const crankR = 5.5;
+      const pedalX = bbX + Math.cos(pAngle) * crankR;
+      const pedalY = bbY + Math.sin(pAngle) * crankR;
+      ctx.beginPath();
+      ctx.moveTo(bbX, bbY);
+      ctx.lineTo(pedalX, pedalY);
+      ctx.strokeStyle = "#e2e8f0";
+      ctx.lineWidth = 2;
+      ctx.stroke();
+
       // Réservoir cylindrique + tuyère arrière
       ctx.fillStyle = "#38bdf8";
       ctx.fillRect(rearX - 13, wheelY - 23, 21, 9);
       ctx.fillStyle = "#334155";
       ctx.fillRect(rearX - 17, wheelY - 21, 4, 5);
 
-      // Cycliste en position aérodynamique
+      // Cycliste
       const hipX = seatX;
       const hipY = seatY - 3;
       const shoulderX = headX + 2;
       const shoulderY = headY - 16;
 
-      // Jambe
       ctx.beginPath();
       ctx.moveTo(hipX, hipY);
-      ctx.lineTo(bbX + 3, bbY - 4);
-      ctx.strokeStyle = "#1e293b";
+      ctx.lineTo(pedalX, pedalY);
+      ctx.strokeStyle = "#0284c7";
       ctx.lineWidth = 3.5;
       ctx.stroke();
 
-      // Torse
       ctx.beginPath();
       ctx.moveTo(hipX, hipY);
       ctx.lineTo(shoulderX, shoulderY);
@@ -496,7 +518,6 @@
       ctx.lineWidth = 4.5;
       ctx.stroke();
 
-      // Bras vers le guidon
       ctx.beginPath();
       ctx.moveTo(shoulderX, shoulderY + 1);
       ctx.lineTo(headX + 6, headY - 5);
@@ -504,7 +525,6 @@
       ctx.lineWidth = 2.8;
       ctx.stroke();
 
-      // Casque aérodynamique
       ctx.beginPath();
       ctx.arc(shoulderX + 6, shoulderY - 5, 5.5, 0, Math.PI * 2);
       ctx.fillStyle = "#facc15";
@@ -514,9 +534,14 @@
     function step() {
       const m = getMass();
       const pressFactor = getPressureFactor();
+      const pedalFactor = getPedalFactor();
       const prof = PROFILES[modeSelect.value];
-      let F_thrust = 0;
 
+      // Pédalage de base : force ~65 N à 100%, s'atténuant doucement au-delà de 14 m/s (~50 km/h)
+      const cadenceAttenuation = Math.max(0.1, 1 - v / 18);
+      const F_pedal = 65 * pedalFactor * cadenceAttenuation;
+
+      let F_thrust = 0;
       if (thrusting && tank > 0) {
         F_thrust = prof.F0 * pressFactor * Math.pow(tank, prof.exp);
         tank = Math.max(0, tank - prof.drain * dt);
@@ -525,14 +550,16 @@
       const F_drag = 0.5 * rho * CxS * v * v;
       const F_roll = v > 0.01 ? Crr * m * g : 0;
 
-      const a = (F_thrust - F_drag - F_roll) / m;
+      const a = (F_pedal + F_thrust - F_drag - F_roll) / m;
       v = Math.max(0, v + a * dt);
       x += v * dt;
+
+      // Cadence de pédalage liée à la vitesse (minimum léger pour rester vivant)
+      pedalAngle += (2.2 + v * 0.45) * dt;
 
       const groundY = 195;
       drawBackground(x, groundY);
 
-      // Graduations de distance sur la route
       const scale = 12;
       const bikeScreenX = 200;
       const offsetX = x * scale;
@@ -557,11 +584,11 @@
       }
 
       const wheelAngle = x / 0.35;
-      drawBikeAndRider(bikeScreenX, groundY, wheelAngle, F_thrust, prof);
+      drawBikeAndRider(bikeScreenX, groundY, wheelAngle, pedalAngle, F_thrust, prof);
 
-      // Mise à jour du tableau de bord
       distVal.textContent = x.toFixed(1);
       speedVal.textContent = (v * 3.6).toFixed(1);
+      pedalForceVal.textContent = F_pedal.toFixed(0);
       thrustVal.textContent = F_thrust.toFixed(0);
       dragVal.textContent = F_drag.toFixed(0);
 
