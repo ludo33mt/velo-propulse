@@ -73,7 +73,7 @@
   <div class="app">
     <header>
       <h1>AeroBike Lab 3D — Banc d'essai Propulsion</h1>
-      <span>Rendu WebGL Three.js • Textures procédurales &amp; jambes animées</span>
+      <span>Rendu WebGL Three.js • Ciel dynamique, nuages &amp; flux d'air</span>
     </header>
 
     <div class="card controls">
@@ -150,26 +150,109 @@
     renderer.toneMappingExposure = 1.08;
 
     const scene = new THREE.Scene();
-    scene.background = new THREE.Color(0x0f2942);
-    scene.fog = new THREE.FogExp2(0x0f2942, 0.018);
+    const horizonColor = new THREE.Color(0x38bdf8);
+    scene.background = horizonColor;
+    scene.fog = new THREE.FogExp2(0x38bdf8, 0.011);
 
     const width = container.clientWidth || 900;
     const height = container.clientHeight || 410;
-    const camera = new THREE.PerspectiveCamera(52, width / height, 0.1, 220);
+    const camera = new THREE.PerspectiveCamera(52, width / height, 0.1, 260);
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
     renderer.setSize(width, height);
     container.appendChild(renderer.domElement);
 
-    // Générateurs de textures procédurales (CanvasTexture)
+    // Dôme de ciel en dégradé
+    function createSkyTexture() {
+      const c = document.createElement("canvas");
+      c.width = 64;
+      c.height = 256;
+      const g = c.getContext("2d");
+      const grad = g.createLinearGradient(0, 0, 0, 256);
+      grad.addColorStop(0.0, "#075985");
+      grad.addColorStop(0.45, "#0284c7");
+      grad.addColorStop(0.75, "#7dd3fc");
+      grad.addColorStop(1.0, "#bae6fd");
+      g.fillStyle = grad;
+      g.fillRect(0, 0, 64, 256);
+      const tex = new THREE.CanvasTexture(c);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      return tex;
+    }
+
+    const skyDome = new THREE.Mesh(
+      new THREE.SphereGeometry(180, 32, 24),
+      new THREE.MeshBasicMaterial({ map: createSkyTexture(), side: THREE.BackSide, fog: false })
+    );
+    scene.add(skyDome);
+
+    // Soleil visible + lumière directionnelle synchronisée
+    const sunMesh = new THREE.Mesh(
+      new THREE.SphereGeometry(4.2, 20, 20),
+      new THREE.MeshBasicMaterial({ color: 0xfef08a, fog: false })
+    );
+    scene.add(sunMesh);
+
+    const hemiLight = new THREE.HemisphereLight(0xbae6fd, 0x1e293b, 0.9);
+    scene.add(hemiLight);
+
+    const sunLight = new THREE.DirectionalLight(0xfffbeb, 1.5);
+    sunLight.castShadow = true;
+    sunLight.shadow.mapSize.set(1024, 1024);
+    sunLight.shadow.camera.near = 2;
+    sunLight.shadow.camera.far = 90;
+    const d = 14;
+    sunLight.shadow.camera.left = -d;
+    sunLight.shadow.camera.right = d;
+    sunLight.shadow.camera.top = d;
+    sunLight.shadow.camera.bottom = -d;
+    scene.add(sunLight);
+
+    // Nuages en altitude
+    const clouds = [];
+    const cloudMat = new THREE.MeshStandardMaterial({
+      color: 0xf8fafc,
+      roughness: 0.95,
+      metalness: 0.0,
+      transparent: true,
+      opacity: 0.88
+    });
+
+    function createCloud(xPos, yPos, zPos, scale) {
+      const group = new THREE.Group();
+      const puffs = [
+        { dx: 0, dy: 0, dz: 0, r: 1.4 },
+        { dx: 1.2, dy: -0.2, dz: 0.2, r: 1.05 },
+        { dx: -1.1, dy: -0.15, dz: -0.15, r: 1.1 },
+        { dx: 0.4, dy: 0.5, dz: -0.2, r: 0.95 }
+      ];
+      puffs.forEach((p) => {
+        const m = new THREE.Mesh(new THREE.SphereGeometry(p.r, 12, 10), cloudMat);
+        m.position.set(p.dx, p.dy, p.dz);
+        m.scale.y = 0.65;
+        group.add(m);
+      });
+      group.position.set(xPos, yPos, zPos);
+      group.scale.setScalar(scale);
+      scene.add(group);
+      return { group, baseX: xPos, baseZ: zPos, driftSpeed: 0.35 + Math.random() * 0.35 };
+    }
+
+    for (let i = 0; i < 16; i++) {
+      const side = i % 2 === 0 ? 1 : -1;
+      const cx = side * (10 + (i % 5) * 7);
+      const cy = 11 + (i % 4) * 2.5;
+      const cz = -15 - i * 9;
+      clouds.push(createCloud(cx, cy, cz, 1.1 + (i % 3) * 0.35));
+    }
+
+    // Textures procédurales (CanvasTexture)
     function createAsphaltTexture() {
       const c = document.createElement("canvas");
       c.width = 256;
       c.height = 256;
       const g = c.getContext("2d");
-
       g.fillStyle = "#1f2633";
       g.fillRect(0, 0, 256, 256);
-
       for (let i = 0; i < 4800; i++) {
         const px = Math.random() * 256;
         const py = Math.random() * 256;
@@ -177,7 +260,6 @@
         g.fillStyle = `rgb(${lum},${lum + 4},${lum + 10})`;
         g.fillRect(px, py, 2, 2);
       }
-
       const tex = new THREE.CanvasTexture(c);
       tex.wrapS = THREE.RepeatWrapping;
       tex.wrapT = THREE.RepeatWrapping;
@@ -191,17 +273,14 @@
       c.width = 256;
       c.height = 256;
       const g = c.getContext("2d");
-
-      g.fillStyle = "#152638";
+      g.fillStyle = "#1e3a2f";
       g.fillRect(0, 0, 256, 256);
-
       for (let i = 0; i < 3500; i++) {
         const px = Math.random() * 256;
         const py = Math.random() * 256;
-        g.fillStyle = i % 2 === 0 ? "rgba(34, 197, 94, 0.08)" : "rgba(15, 23, 42, 0.25)";
+        g.fillStyle = i % 2 === 0 ? "rgba(74, 222, 128, 0.08)" : "rgba(15, 23, 42, 0.22)";
         g.fillRect(px, py, 3, 2);
       }
-
       const tex = new THREE.CanvasTexture(c);
       tex.wrapS = THREE.RepeatWrapping;
       tex.wrapT = THREE.RepeatWrapping;
@@ -215,15 +294,12 @@
       c.width = 128;
       c.height = 128;
       const g = c.getContext("2d");
-
       g.fillStyle = "#11161f";
       g.fillRect(0, 0, 128, 128);
-
       g.fillStyle = "#27303f";
       for (let ty = 0; ty < 128; ty += 16) {
         g.fillRect(0, ty, 128, 6);
       }
-
       const tex = new THREE.CanvasTexture(c);
       tex.wrapS = THREE.RepeatWrapping;
       tex.wrapT = THREE.RepeatWrapping;
@@ -237,19 +313,15 @@
       c.width = 512;
       c.height = 256;
       const g = c.getContext("2d");
-
       const grad = g.createLinearGradient(0, 0, 0, 256);
       grad.addColorStop(0, "#0284c7");
       grad.addColorStop(0.5, "#38bdf8");
       grad.addColorStop(1, "#0369a1");
       g.fillStyle = grad;
       g.fillRect(0, 0, 512, 256);
-
-      // Bandes techniques et graduation pression
       g.fillStyle = "rgba(15, 23, 42, 0.35)";
       g.fillRect(0, 44, 512, 16);
       g.fillRect(0, 196, 512, 16);
-
       g.strokeStyle = "#f8fafc";
       g.lineWidth = 3;
       for (let gx = 40; gx <= 470; gx += 43) {
@@ -258,11 +330,9 @@
         g.lineTo(gx, 124);
         g.stroke();
       }
-
       g.fillStyle = "#f8fafc";
       g.font = "bold 28px Segoe UI, Arial";
       g.fillText("AIR / THRUST LAB", 145, 168);
-
       const tex = new THREE.CanvasTexture(c);
       tex.colorSpace = THREE.SRGBColorSpace;
       return tex;
@@ -272,23 +342,6 @@
     const grassTex = createGrassTexture();
     const tireTex = createTireTexture();
     const tankTex = createTankTexture();
-
-    // Lumières
-    const hemiLight = new THREE.HemisphereLight(0x7dd3fc, 0x1e293b, 0.85);
-    scene.add(hemiLight);
-
-    const sunLight = new THREE.DirectionalLight(0xfffbeb, 1.45);
-    sunLight.position.set(12, 22, 10);
-    sunLight.castShadow = true;
-    sunLight.shadow.mapSize.set(1024, 1024);
-    sunLight.shadow.camera.near = 2;
-    sunLight.shadow.camera.far = 70;
-    const d = 14;
-    sunLight.shadow.camera.left = -d;
-    sunLight.shadow.camera.right = d;
-    sunLight.shadow.camera.top = d;
-    sunLight.shadow.camera.bottom = -d;
-    scene.add(sunLight);
 
     // Sol texturé + piste asphaltée texturée + bordures
     const ground = new THREE.Mesh(
@@ -321,11 +374,10 @@
     const stripeMat = new THREE.MeshBasicMaterial({ color: 0xf8fafc });
     const postMat = new THREE.MeshStandardMaterial({ color: 0x38bdf8, roughness: 0.4, metalness: 0.3 });
     const trunkMat = new THREE.MeshStandardMaterial({ color: 0x451a03, roughness: 0.9 });
-    const foliageMat = new THREE.MeshStandardMaterial({ color: 0x15803d, roughness: 0.8 });
+    const foliageMat = new THREE.MeshStandardMaterial({ color: 0x166534, roughness: 0.8 });
 
     for (let i = 0; i < 32; i++) {
       const zPos = -i * 5;
-
       const stripe = new THREE.Mesh(new THREE.PlaneGeometry(0.14, 1.6), stripeMat);
       stripe.rotation.x = -Math.PI / 2;
       stripe.position.set(0, 0.02, zPos);
@@ -349,8 +401,21 @@
         tree.position.set(5.5 + (i % 4) * 0.8, 0, zPos - 2);
         scene.add(tree);
       }
-
       markers.push({ stripe, post, tree, baseZ: zPos });
+    }
+
+    // Filets d'air / particules de vent autour du vélo
+    const airStreaks = [];
+    const streakGeo = new THREE.BoxGeometry(0.015, 0.015, 1.1);
+    const streakMat = new THREE.MeshBasicMaterial({ color: 0xe0f2fe, transparent: true, opacity: 0.35 });
+    for (let i = 0; i < 24; i++) {
+      const mesh = new THREE.Mesh(streakGeo, streakMat);
+      const sx = (Math.random() - 0.5) * 2.4;
+      const sy = 0.45 + Math.random() * 1.35;
+      const sz = -Math.random() * 14;
+      mesh.position.set(sx, sy, sz);
+      scene.add(mesh);
+      airStreaks.push({ mesh, baseX: sx, baseY: sy, phase: Math.random() * 14 });
     }
 
     // Groupe Vélo + Cycliste + Propulseur
@@ -421,7 +486,6 @@
     rightCrank.position.set(-0.11, 0, -crankRadius / 2);
     crankPivot.add(rightCrank);
 
-    // Réservoir texturé + tuyère
     const tankGroup = new THREE.Group();
     tankGroup.position.set(0, 0.74, 0.46);
     const tankBody = new THREE.Mesh(
@@ -442,7 +506,6 @@
     tankGroup.add(tankBody, nozzleMesh);
     bikeGroup.add(tankGroup);
 
-    // Panache 3D double flux
     const plumeGroup = new THREE.Group();
     plumeGroup.position.set(0, 0.74, 0.86);
     plumeGroup.visible = false;
@@ -473,7 +536,6 @@
     plumeGroup.add(outerCone, innerCone);
     bikeGroup.add(plumeGroup);
 
-    // Cycliste + jambes articulées
     const jerseyMat = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.65 });
     const torso = new THREE.Mesh(new THREE.CylinderGeometry(0.125, 0.145, 0.46, 14), jerseyMat);
     torso.position.set(0, 1.05, 0.06);
@@ -559,7 +621,7 @@
 
     const CAM_MODES = ["3/4", "Profil", "Poursuite"];
     let camIdx = 0;
-    let x = 0, v = 0, tank = 1.0, pedalAngle = 0, thrusting = false;
+    let x = 0, v = 0, tank = 1.0, pedalAngle = 0, thrusting = false, elapsed = 0;
     const dt = 0.02;
 
     function updateCamera() {
@@ -606,6 +668,7 @@
     });
 
     function animate() {
+      elapsed += dt;
       const vTarget = Number(pedalSpeedSlider.value) / 3.6;
       const m = Number(massSlider.value);
       const pressFactor = Number(pressSlider.value) / 100;
@@ -629,9 +692,27 @@
       pedalAngle += wheelDelta * 0.85;
       updateLegs(pedalAngle);
 
-      // Défilement des textures de sol/route
+      // Soleil qui avance avec la distance et s'élève/descend doucement
+      const sunCycle = (x * 0.008) % (Math.PI * 2);
+      const sunX = 16 + Math.cos(sunCycle) * 10;
+      const sunY = Math.max(7, 14 + Math.sin(sunCycle) * 8);
+      const sunZ = -48;
+      sunMesh.position.set(sunX, sunY, sunZ);
+      sunLight.position.set(sunX * 0.75, sunY * 1.3, 10);
+
+      // Nuages qui dérivent lentement et défilent avec la route
+      const cloudLoop = 140;
+      const cloudShift = x * 0.35;
+      clouds.forEach((cl) => {
+        cl.group.position.x = cl.baseX + Math.sin(elapsed * cl.driftSpeed + cl.baseZ) * 1.8;
+        let cz = cl.baseZ + cloudShift;
+        const wrapped = ((cz + 120) % cloudLoop + cloudLoop) % cloudLoop - 120;
+        cl.group.position.z = wrapped;
+      });
+
+      // Défilement des textures de sol/route (sens validé avec 0.2)
       asphaltTex.offset.y = (x * 0.2) % 1;
-      grassTex.offset.y = (x * 0.20) % 1;
+      grassTex.offset.y = (x * 0.12) % 1;
 
       const loopLen = 160;
       const shift = x % loopLen;
@@ -641,6 +722,16 @@
         mk.stripe.position.z = z;
         mk.post.position.z = z;
         if (mk.tree) mk.tree.position.z = z - 2;
+      });
+
+      // Filets d'air proportionnels à la vitesse
+      const speedFactor = Math.min(1, v / 14);
+      streakMat.opacity = 0.08 + speedFactor * 0.42;
+      const streakSpeed = 4 + v * 2.2;
+      airStreaks.forEach((st) => {
+        st.phase = (st.phase + streakSpeed * dt) % 14;
+        st.mesh.position.z = -st.phase + 2;
+        st.mesh.scale.z = 0.5 + speedFactor * 1.6;
       });
 
       plumeGroup.visible = F_thrust > 0;
