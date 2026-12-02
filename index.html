@@ -73,7 +73,7 @@
   <div class="app">
     <header>
       <h1>AeroBike Lab 3D — Banc d'essai Propulsion</h1>
-      <span>Rendu WebGL Three.js • Ombres, cadre détaillé &amp; panache double flux</span>
+      <span>Rendu WebGL Three.js • Textures procédurales &amp; jambes animées</span>
     </header>
 
     <div class="card controls">
@@ -160,7 +160,120 @@
     renderer.setSize(width, height);
     container.appendChild(renderer.domElement);
 
-    // Lumières (hémisphérique ciel/sol + soleil avec ombres)
+    // Générateurs de textures procédurales (CanvasTexture)
+    function createAsphaltTexture() {
+      const c = document.createElement("canvas");
+      c.width = 256;
+      c.height = 256;
+      const g = c.getContext("2d");
+
+      g.fillStyle = "#1f2633";
+      g.fillRect(0, 0, 256, 256);
+
+      for (let i = 0; i < 4800; i++) {
+        const px = Math.random() * 256;
+        const py = Math.random() * 256;
+        const lum = 24 + Math.floor(Math.random() * 40);
+        g.fillStyle = `rgb(${lum},${lum + 4},${lum + 10})`;
+        g.fillRect(px, py, 2, 2);
+      }
+
+      const tex = new THREE.CanvasTexture(c);
+      tex.wrapS = THREE.RepeatWrapping;
+      tex.wrapT = THREE.RepeatWrapping;
+      tex.repeat.set(3, 80);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      return tex;
+    }
+
+    function createGrassTexture() {
+      const c = document.createElement("canvas");
+      c.width = 256;
+      c.height = 256;
+      const g = c.getContext("2d");
+
+      g.fillStyle = "#152638";
+      g.fillRect(0, 0, 256, 256);
+
+      for (let i = 0; i < 3500; i++) {
+        const px = Math.random() * 256;
+        const py = Math.random() * 256;
+        g.fillStyle = i % 2 === 0 ? "rgba(34, 197, 94, 0.08)" : "rgba(15, 23, 42, 0.25)";
+        g.fillRect(px, py, 3, 2);
+      }
+
+      const tex = new THREE.CanvasTexture(c);
+      tex.wrapS = THREE.RepeatWrapping;
+      tex.wrapT = THREE.RepeatWrapping;
+      tex.repeat.set(45, 55);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      return tex;
+    }
+
+    function createTireTexture() {
+      const c = document.createElement("canvas");
+      c.width = 128;
+      c.height = 128;
+      const g = c.getContext("2d");
+
+      g.fillStyle = "#11161f";
+      g.fillRect(0, 0, 128, 128);
+
+      g.fillStyle = "#27303f";
+      for (let ty = 0; ty < 128; ty += 16) {
+        g.fillRect(0, ty, 128, 6);
+      }
+
+      const tex = new THREE.CanvasTexture(c);
+      tex.wrapS = THREE.RepeatWrapping;
+      tex.wrapT = THREE.RepeatWrapping;
+      tex.repeat.set(1, 10);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      return tex;
+    }
+
+    function createTankTexture() {
+      const c = document.createElement("canvas");
+      c.width = 512;
+      c.height = 256;
+      const g = c.getContext("2d");
+
+      const grad = g.createLinearGradient(0, 0, 0, 256);
+      grad.addColorStop(0, "#0284c7");
+      grad.addColorStop(0.5, "#38bdf8");
+      grad.addColorStop(1, "#0369a1");
+      g.fillStyle = grad;
+      g.fillRect(0, 0, 512, 256);
+
+      // Bandes techniques et graduation pression
+      g.fillStyle = "rgba(15, 23, 42, 0.35)";
+      g.fillRect(0, 44, 512, 16);
+      g.fillRect(0, 196, 512, 16);
+
+      g.strokeStyle = "#f8fafc";
+      g.lineWidth = 3;
+      for (let gx = 40; gx <= 470; gx += 43) {
+        g.beginPath();
+        g.moveTo(gx, 92);
+        g.lineTo(gx, 124);
+        g.stroke();
+      }
+
+      g.fillStyle = "#f8fafc";
+      g.font = "bold 28px Segoe UI, Arial";
+      g.fillText("AIR / THRUST LAB", 145, 168);
+
+      const tex = new THREE.CanvasTexture(c);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      return tex;
+    }
+
+    const asphaltTex = createAsphaltTexture();
+    const grassTex = createGrassTexture();
+    const tireTex = createTireTexture();
+    const tankTex = createTankTexture();
+
+    // Lumières
     const hemiLight = new THREE.HemisphereLight(0x7dd3fc, 0x1e293b, 0.85);
     scene.add(hemiLight);
 
@@ -177,10 +290,10 @@
     sunLight.shadow.camera.bottom = -d;
     scene.add(sunLight);
 
-    // Sol herbe/terre sombre + piste asphaltée + bordures
+    // Sol texturé + piste asphaltée texturée + bordures
     const ground = new THREE.Mesh(
       new THREE.PlaneGeometry(260, 320),
-      new THREE.MeshStandardMaterial({ color: 0x162436, roughness: 0.95, metalness: 0.05 })
+      new THREE.MeshStandardMaterial({ map: grassTex, bumpMap: grassTex, bumpScale: 0.02, roughness: 0.95 })
     );
     ground.rotation.x = -Math.PI / 2;
     ground.receiveShadow = true;
@@ -188,7 +301,7 @@
 
     const road = new THREE.Mesh(
       new THREE.PlaneGeometry(5.2, 320),
-      new THREE.MeshStandardMaterial({ color: 0x1e2430, roughness: 0.85, metalness: 0.1 })
+      new THREE.MeshStandardMaterial({ map: asphaltTex, bumpMap: asphaltTex, bumpScale: 0.025, roughness: 0.88 })
     );
     road.rotation.x = -Math.PI / 2;
     road.position.y = 0.01;
@@ -203,7 +316,7 @@
       scene.add(curb);
     });
 
-    // Repères de piste défilants (axe central, balises et arbres stylisés)
+    // Repères de piste défilants
     const markers = [];
     const stripeMat = new THREE.MeshBasicMaterial({ color: 0xf8fafc });
     const postMat = new THREE.MeshStandardMaterial({ color: 0x38bdf8, roughness: 0.4, metalness: 0.3 });
@@ -244,9 +357,8 @@
     const bikeGroup = new THREE.Group();
     scene.add(bikeGroup);
 
-    // Roues détaillées (pneu + jante métallique)
     const tireGeo = new THREE.TorusGeometry(0.35, 0.045, 14, 32);
-    const tireMat = new THREE.MeshStandardMaterial({ color: 0x111827, roughness: 0.85 });
+    const tireMat = new THREE.MeshStandardMaterial({ map: tireTex, bumpMap: tireTex, bumpScale: 0.015, roughness: 0.85 });
     const rimGeo = new THREE.TorusGeometry(0.30, 0.015, 8, 28);
     const rimMat = new THREE.MeshStandardMaterial({ color: 0xcbd5e1, metalness: 0.7, roughness: 0.25 });
 
@@ -266,7 +378,6 @@
     const frontWheel = makeWheel(-0.55);
     bikeGroup.add(rearWheel, frontWheel);
 
-    // Cadre triangulé (tube horizontal, tube oblique, tube de selle, fourche et guidon)
     const frameMat = new THREE.MeshStandardMaterial({ color: 0xef4444, metalness: 0.35, roughness: 0.35 });
     function addTube(p1, p2, radius = 0.025, mat = frameMat) {
       const start = new THREE.Vector3(...p1);
@@ -296,7 +407,6 @@
     addTube([0, 0.86, -0.32], [0, 0.86, -0.46], 0.02, rimMat);
     addTube([-0.24, 0.86, -0.46], [0.24, 0.86, -0.46], 0.018, rimMat);
 
-    // Pédalier et manivelles
     const crankPivot = new THREE.Group();
     crankPivot.position.set(...bbPos);
     bikeGroup.add(crankPivot);
@@ -311,14 +421,15 @@
     rightCrank.position.set(-0.11, 0, -crankRadius / 2);
     crankPivot.add(rightCrank);
 
-    // Réservoir + colliers + tuyère
+    // Réservoir texturé + tuyère
     const tankGroup = new THREE.Group();
     tankGroup.position.set(0, 0.74, 0.46);
     const tankBody = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.115, 0.115, 0.56, 20),
-      new THREE.MeshStandardMaterial({ color: 0x38bdf8, metalness: 0.45, roughness: 0.25 })
+      new THREE.CylinderGeometry(0.115, 0.115, 0.56, 24),
+      new THREE.MeshStandardMaterial({ map: tankTex, metalness: 0.35, roughness: 0.3 })
     );
     tankBody.rotation.x = Math.PI / 2;
+    tankBody.rotation.y = Math.PI / 2;
     tankBody.castShadow = true;
 
     const nozzleMesh = new THREE.Mesh(
@@ -331,7 +442,7 @@
     tankGroup.add(tankBody, nozzleMesh);
     bikeGroup.add(tankGroup);
 
-    // Panache 3D double flux (cône externe + cœur vif)
+    // Panache 3D double flux
     const plumeGroup = new THREE.Group();
     plumeGroup.position.set(0, 0.74, 0.86);
     plumeGroup.visible = false;
@@ -362,7 +473,7 @@
     plumeGroup.add(outerCone, innerCone);
     bikeGroup.add(plumeGroup);
 
-    // Cycliste : torse, épaules, bras vers le guidon, casque avec visière + jambes articulées
+    // Cycliste + jambes articulées
     const jerseyMat = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.65 });
     const torso = new THREE.Mesh(new THREE.CylinderGeometry(0.125, 0.145, 0.46, 14), jerseyMat);
     torso.position.set(0, 1.05, 0.06);
@@ -517,6 +628,10 @@
       frontWheel.rotation.x -= wheelDelta;
       pedalAngle += wheelDelta * 0.85;
       updateLegs(pedalAngle);
+
+      // Défilement des textures de sol/route
+      asphaltTex.offset.y = -(x * 0.25) % 1;
+      grassTex.offset.y = -(x * 0.15) % 1;
 
       const loopLen = 160;
       const shift = x % loopLen;
