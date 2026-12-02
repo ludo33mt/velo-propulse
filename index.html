@@ -682,13 +682,15 @@
       const F_pedal = (vTarget > 0 && v < vTarget) ? Math.min(115, (vTarget - v) * 45 + 22) : 0;
       let F_thrust = 0;
       if (thrusting && tank > 0) {
-      F_thrust = prof.F0 * pressFactor * thrustMult * Math.pow(tank, prof.exp);
-      tank = Math.max(0, tank - (prof.drain / enduranceMult) * dt);
+        F_thrust = prof.F0 * pressFactor * Math.pow(tank, prof.exp);
+        tank = Math.max(0, tank - prof.drain * dt);
       }
 
-      const F_drag = 0.5 * 1.225 * effectiveCxS * v * v;
+      const F_drag = 0.5 * 1.225 * 0.40 * v * v;
       const F_roll = v > 0.01 ? 0.005 * m * 9.81 : 0;
-      v = Math.max(0, v + ((F_pedal + F_thrust - F_drag - F_roll) / m) * dt);
+      // Décélération plus franche quand la cible de pédalage est à 0 km/h et qu'il n'y a pas de poussée
+      const F_brake = (vTarget === 0 && F_thrust === 0 && v > 0.01) ? Math.min(180, v * 35 + 45) : 0;
+      v = Math.max(0, v + ((F_pedal + F_thrust - F_drag - F_roll - F_brake) / m) * dt);
       x += v * dt;
 
       const wheelDelta = (v * dt) / 0.35;
