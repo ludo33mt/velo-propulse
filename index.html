@@ -41,7 +41,28 @@
     #boostBtn.active { background: #ea580c; }
     #camBtn { background: #0284c7; }
     #propulsorPageBtn { background: #0369a1; }
-    #viewport { width: 100%; height: 380px; border-radius: 12px; overflow: hidden; border: 1px solid var(--border); }
+    #viewport {
+      position: relative;
+      width: 100%;
+      height: 380px;
+      min-height: 380px;
+      border-radius: 12px;
+      overflow: hidden;
+      border: 1px solid var(--border);
+      background: #0b1324;
+    }
+    #fallbackMsg {
+      position: absolute;
+      inset: 0;
+      display: none;
+      align-items: center;
+      justify-content: center;
+      text-align: center;
+      padding: 20px;
+      color: #fca5a5;
+      font-size: 0.95rem;
+      background: rgba(15, 23, 42, 0.9);
+    }
     .hud { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; }
     .metric { background: #0f172a; border: 1px solid var(--border); border-radius: 10px; padding: 10px 12px; }
     .metric-label { font-size: 0.75rem; text-transform: uppercase; color: var(--muted); }
@@ -84,7 +105,9 @@
       </div>
     </div>
 
-    <div id="viewport"></div>
+    <div id="viewport">
+      <div id="fallbackMsg"></div>
+    </div>
 
     <div class="hud">
       <div class="metric"><div class="metric-label">Vitesse</div><div class="metric-value"><span id="speedVal">0.0</span> km/h</div></div>
@@ -96,24 +119,45 @@
   </div>
 
   <script type="importmap">
-    { "imports": { "three": "https://unpkg.com/three@0.160.0/build/three.module.js" } }
+    {
+      "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js"
+      }
+    }
   </script>
   <script type="module">
     import * as THREE from "three";
 
     const container = document.getElementById("viewport");
+    const fallbackMsg = document.getElementById("fallbackMsg");
+
+    function showError(msg) {
+      fallbackMsg.style.display = "flex";
+      fallbackMsg.innerHTML = msg;
+    }
+
+    let renderer;
+    try {
+      renderer = new THREE.WebGLRenderer({ antialias: true });
+    } catch (err) {
+      showError("WebGL n'a pas pu démarrer dans ce navigateur.<br>Vérifie l'accélération matérielle ou essaie un autre navigateur.");
+      throw err;
+    }
+
     const scene = new THREE.Scene();
     scene.background = new THREE.Color(0x0c4a6e);
     scene.fog = new THREE.Fog(0x0c4a6e, 25, 110);
 
-    const camera = new THREE.PerspectiveCamera(55, container.clientWidth / container.clientHeight, 0.1, 200);
-    const renderer = new THREE.WebGLRenderer({ antialias: true });
-    renderer.setSize(container.clientWidth, container.clientHeight);
+    const width = container.clientWidth || 900;
+    const height = container.clientHeight || 380;
+    const camera = new THREE.PerspectiveCamera(55, width / height, 0.1, 200);
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    renderer.setSize(width, height);
     container.appendChild(renderer.domElement);
 
     // Éclairage
-    scene.add(new THREE.AmbientLight(0xffffff, 0.65));
-    const dirLight = new THREE.DirectionalLight(0xffffff, 1.1);
+    scene.add(new THREE.AmbientLight(0xffffff, 0.7));
+    const dirLight = new THREE.DirectionalLight(0xffffff, 1.15);
     dirLight.position.set(10, 20, 12);
     scene.add(dirLight);
 
@@ -133,7 +177,7 @@
     road.position.y = 0.01;
     scene.add(road);
 
-    // Repères de distance défilants (bandes blanches + poteaux)
+    // Repères de distance défilants
     const markers = [];
     const stripeMat = new THREE.MeshBasicMaterial({ color: 0xe2e8f0 });
     const postMat = new THREE.MeshStandardMaterial({ color: 0x38bdf8 });
@@ -166,7 +210,6 @@
     frontWheel.position.set(0, 0.35, -0.55);
     bikeGroup.add(rearWheel, frontWheel);
 
-    // Cadre + pédalier + réservoir + tuyère
     const frameMat = new THREE.MeshStandardMaterial({ color: 0xef4444 });
     const frame = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.08, 1.1), frameMat);
     frame.position.set(0, 0.55, 0);
@@ -193,13 +236,12 @@
 
     const tankMesh = new THREE.Mesh(
       new THREE.CylinderGeometry(0.11, 0.11, 0.55, 16),
-      new THREE.MeshStandardMaterial({ color: 0x38bdf8, metalness: 0.4, roughness: 0.3 })
+      new THREE.MeshStandardMaterial({ color: 0x38bdf8, metalness: 0.3, roughness: 0.4 })
     );
     tankMesh.rotation.x = Math.PI / 2;
     tankMesh.position.set(0, 0.72, 0.45);
     bikeGroup.add(tankMesh);
 
-    // Cône de poussée 3D
     const plumeGeo = new THREE.ConeGeometry(0.16, 1.1, 16);
     plumeGeo.translate(0, -0.55, 0);
     plumeGeo.rotateX(-Math.PI / 2);
@@ -209,9 +251,9 @@
     plumeMesh.visible = false;
     bikeGroup.add(plumeMesh);
 
-    // Cycliste stylisé (torse, casque + deux jambes articulées)
+    // Torse + casque (géométries compatibles toutes versions Three.js)
     const torso = new THREE.Mesh(
-      new THREE.CapsuleGeometry(0.14, 0.42, 8, 12),
+      new THREE.CylinderGeometry(0.13, 0.15, 0.48, 12),
       new THREE.MeshStandardMaterial({ color: 0xf8fafc })
     );
     torso.position.set(0, 1.05, 0.05);
@@ -226,8 +268,8 @@
     bikeGroup.add(helmet);
 
     const legMat = new THREE.MeshStandardMaterial({ color: 0x0284c7 });
-    const thighGeo = new THREE.CapsuleGeometry(0.055, 0.24, 6, 10);
-    const calfGeo = new THREE.CapsuleGeometry(0.045, 0.24, 6, 10);
+    const thighGeo = new THREE.CylinderGeometry(0.05, 0.045, 0.28, 10);
+    const calfGeo = new THREE.CylinderGeometry(0.042, 0.035, 0.28, 10);
 
     function createLeg(xOffset) {
       const hipPivot = new THREE.Group();
@@ -256,12 +298,9 @@
 
     function updateLegs(angle) {
       crankPivot.rotation.x = -angle;
-
-      // Jambe gauche : hanche et genou suivent le mouvement de pédalage
       leftLeg.hipPivot.rotation.x = Math.sin(angle) * 0.55 - 0.15;
       leftLeg.kneePivot.rotation.x = Math.max(0, -Math.cos(angle)) * 0.75 + 0.25;
 
-      // Jambe droite : déphasée d'un demi-tour (PI)
       const rAngle = angle + Math.PI;
       rightLeg.hipPivot.rotation.x = Math.sin(rAngle) * 0.55 - 0.15;
       rightLeg.kneePivot.rotation.x = Math.max(0, -Math.cos(rAngle)) * 0.75 + 0.25;
@@ -269,4 +308,126 @@
 
     // Contrôles & Physique
     const modeSelect = document.getElementById("mode");
-    const pedalSpeedSlider = document.getElementById("pedal
+    const pedalSpeedSlider = document.getElementById("pedalSpeedSlider");
+    const massSlider = document.getElementById("massSlider");
+    const pressSlider = document.getElementById("pressSlider");
+    const boostBtn = document.getElementById("boostBtn");
+    const camBtn = document.getElementById("camBtn");
+    const resetBtn = document.getElementById("resetBtn");
+    const propulsorPageBtn = document.getElementById("propulsorPageBtn");
+
+    const PROFILES = {
+      air:   { F0: 260, drain: 0.22, exp: 1.3,  color: 0xbae6fd },
+      gaz:   { F0: 150, drain: 0.12, exp: 0.05, color: 0x38bdf8 },
+      boost: { F0: 420, drain: 0.45, exp: 0.4,  color: 0xf97316 }
+    };
+
+    const CAM_MODES = ["3/4", "Profil", "Poursuite"];
+    let camIdx = 0;
+    let x = 0, v = 0, tank = 1.0, pedalAngle = 0, thrusting = false;
+    const dt = 0.02;
+
+    function updateCamera() {
+      const m = CAM_MODES[camIdx];
+      if (m === "3/4") { camera.position.set(2.8, 1.8, 3.2); camera.lookAt(0, 0.8, -0.5); }
+      if (m === "Profil") { camera.position.set(4.2, 1.1, 0); camera.lookAt(0, 0.75, 0); }
+      if (m === "Poursuite") { camera.position.set(0, 1.65, 2.8); camera.lookAt(0, 0.85, -2.0); }
+    }
+    updateCamera();
+
+    camBtn.addEventListener("click", () => {
+      camIdx = (camIdx + 1) % CAM_MODES.length;
+      camBtn.textContent = "Caméra : " + CAM_MODES[camIdx];
+      updateCamera();
+    });
+
+    pedalSpeedSlider.addEventListener("input", () => document.getElementById("pedalSpeedVal").textContent = pedalSpeedSlider.value);
+    massSlider.addEventListener("input", () => document.getElementById("massVal").textContent = massSlider.value);
+    pressSlider.addEventListener("input", () => { document.getElementById("pressVal").textContent = pressSlider.value; resetSim(); });
+
+    const setThrust = (s) => { thrusting = s; boostBtn.classList.toggle("active", s); };
+    boostBtn.addEventListener("mousedown", () => setThrust(true));
+    window.addEventListener("mouseup", () => setThrust(false));
+    window.addEventListener("keydown", (e) => { if (e.code === "Space") { e.preventDefault(); setThrust(true); } });
+    window.addEventListener("keyup", (e) => { if (e.code === "Space") setThrust(false); });
+
+    function resetSim() { x = 0; v = 0; tank = 1.0; pedalAngle = 0; }
+    resetBtn.addEventListener("click", resetSim);
+    modeSelect.addEventListener("change", resetSim);
+
+    function saveSimState() {
+      localStorage.setItem("aerobike_state", JSON.stringify({
+        mode: modeSelect.value,
+        pedalKmh: Number(pedalSpeedSlider.value),
+        mass: Number(massSlider.value),
+        pressPct: Number(pressSlider.value),
+        tank
+      }));
+    }
+
+    propulsorPageBtn.addEventListener("click", () => {
+      saveSimState();
+      window.open("propulseur.html", "_blank");
+    });
+
+    function animate() {
+      const vTarget = Number(pedalSpeedSlider.value) / 3.6;
+      const m = Number(massSlider.value);
+      const pressFactor = Number(pressSlider.value) / 100;
+      const prof = PROFILES[modeSelect.value];
+
+      const F_pedal = (vTarget > 0 && v < vTarget) ? Math.min(115, (vTarget - v) * 45 + 22) : 0;
+      let F_thrust = 0;
+      if (thrusting && tank > 0) {
+        F_thrust = prof.F0 * pressFactor * Math.pow(tank, prof.exp);
+        tank = Math.max(0, tank - prof.drain * dt);
+      }
+
+      const F_drag = 0.5 * 1.225 * 0.40 * v * v;
+      const F_roll = v > 0.01 ? 0.005 * m * 9.81 : 0;
+      v = Math.max(0, v + ((F_pedal + F_thrust - F_drag - F_roll) / m) * dt);
+      x += v * dt;
+
+      const wheelDelta = (v * dt) / 0.35;
+      rearWheel.rotation.x -= wheelDelta;
+      frontWheel.rotation.x -= wheelDelta;
+      pedalAngle += wheelDelta * 0.85;
+      updateLegs(pedalAngle);
+
+      const loopLen = 150;
+      const shift = x % loopLen;
+      markers.forEach((mk) => {
+        let z = mk.baseZ + shift;
+        if (z > 10) z -= loopLen;
+        mk.stripe.position.z = z;
+        mk.post.position.z = z;
+      });
+
+      plumeMesh.visible = F_thrust > 0;
+      if (F_thrust > 0) {
+        plumeMat.color.setHex(prof.color);
+        const scaleLen = 0.5 + (F_thrust / 250) + (Math.random() - 0.5) * 0.15;
+        plumeMesh.scale.set(1, 1, scaleLen);
+      }
+
+      document.getElementById("speedVal").textContent = (v * 3.6).toFixed(1);
+      document.getElementById("distVal").textContent = x.toFixed(1);
+      document.getElementById("thrustVal").textContent = F_thrust.toFixed(0);
+      document.getElementById("dragVal").textContent = F_drag.toFixed(0);
+      document.getElementById("tankVal").textContent = Math.round(tank * 100);
+
+      renderer.render(scene, camera);
+      requestAnimationFrame(animate);
+    }
+    animate();
+
+    window.addEventListener("resize", () => {
+      const w = container.clientWidth || 900;
+      const h = container.clientHeight || 380;
+      camera.aspect = w / h;
+      camera.updateProjectionMatrix();
+      renderer.setSize(w, h);
+    });
+  </script>
+</body>
+</html>
