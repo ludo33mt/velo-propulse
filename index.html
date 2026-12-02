@@ -129,6 +129,7 @@
   </script>
   <script type="module">
     import * as THREE from "three";
+    import { RoomEnvironment } from "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/environments/RoomEnvironment.js";
 
     const container = document.getElementById("viewport");
     const fallbackMsg = document.getElementById("fallbackMsg");
@@ -162,6 +163,11 @@
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
     renderer.setSize(width, height);
     container.appendChild(renderer.domElement);
+    const pmremGenerator = new THREE.PMREMGenerator(renderer);
+    const envTex = pmremGenerator.fromScene(new RoomEnvironment(), 0.04).texture;
+    scene.environment = envTex;
+    scene.environmentIntensity = 0.65;
+    pmremGenerator.dispose();
 
     // Ciel en dégradé
     function createSkyTexture() {
@@ -495,6 +501,15 @@
       const rim = new THREE.Mesh(rimGeo, rimMat);
       rim.rotation.y = Math.PI / 2;
       wGroup.add(tire, rim);
+
+      const spokeMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, metalness: 0.85, roughness: 0.2 });
+      const spokeGeo = new THREE.CylinderGeometry(0.004, 0.004, 0.60, 6);
+      for (let s = 0; s < 8; s++) {
+        const spoke = new THREE.Mesh(spokeGeo, spokeMat);
+        spoke.rotation.x = (s * Math.PI) / 8;
+        wGroup.add(spoke);
+      }
+
       wGroup.position.set(0, 0.35, zPos);
       return wGroup;
     }
@@ -503,7 +518,13 @@
     const frontWheel = makeWheel(-0.55);
     bikeGroup.add(rearWheel, frontWheel);
 
-    const frameMat = new THREE.MeshStandardMaterial({ color: 0xef4444, metalness: 0.35, roughness: 0.35 });
+    const frameMat = new THREE.MeshPhysicalMaterial({
+      color: 0xef4444,
+      metalness: 0.25,
+      roughness: 0.28,
+      clearcoat: 0.85,
+      clearcoatRoughness: 0.12
+    });
     function addTube(p1, p2, radius = 0.025, mat = frameMat) {
       const start = new THREE.Vector3(...p1);
       const end = new THREE.Vector3(...p2);
@@ -558,7 +579,7 @@
 
     const nozzleMesh = new THREE.Mesh(
       new THREE.CylinderGeometry(0.065, 0.09, 0.14, 18),
-      new THREE.MeshStandardMaterial({ color: 0x475569, metalness: 0.75, roughness: 0.3 })
+      new THREE.MeshPhysicalMaterial({ color: 0x64748b, metalness: 0.85, roughness: 0.24, clearcoat: 0.2 })
     );
     nozzleMesh.rotation.x = Math.PI / 2;
     nozzleMesh.position.z = 0.33;
@@ -605,8 +626,7 @@
 
     const helmet = new THREE.Mesh(
       new THREE.SphereGeometry(0.13, 18, 18),
-      new THREE.MeshStandardMaterial({ color: 0xfacc15, metalness: 0.2, roughness: 0.35 })
-    );
+      new THREE.MeshPhysicalMaterial({ color: 0xfacc15, metalness: 0.1, roughness: 0.25, clearcoat: 0.9, clearcoatRoughness: 0.1 })
     helmet.position.set(0, 1.36, -0.20);
     helmet.castShadow = true;
     bikeGroup.add(helmet);
