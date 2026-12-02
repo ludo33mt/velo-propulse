@@ -724,15 +724,17 @@
         if (mk.tree) mk.tree.position.z = z - 2;
       });
 
-      // Filets d'air proportionnels à la vitesse
-      const speedFactor = Math.min(1, v / 14);
-      streakMat.opacity = 0.08 + speedFactor * 0.42;
-      const streakSpeed = 4 + v * 2.2;
-      airStreaks.forEach((st) => {
-        st.phase = (st.phase + streakSpeed * dt) % 14;
-        st.mesh.position.z = st.phase - 12;
-        st.mesh.scale.z = 0.5 + speedFactor * 1.6;
-      });
+      
+     // Filets d'air : l'air arrive de l'avant (-Z) et file vers l'arrière (+Z)
+    const speedFactor = Math.min(1, v / 14);
+    streakMat.opacity = 0.06 + speedFactor * 0.35;
+    const streakSpeed = 6 + v * 3.0;
+    airStreaks.forEach((st) => {
+    st.phase = (st.phase + streakSpeed * dt) % 16;
+    // Défile de l'avant (-12) vers l'arrière (+4) pour suivre le flux d'air relatif
+    st.mesh.position.z = -12 + st.phase;
+    st.mesh.scale.z = 0.4 + speedFactor * 1.5;
+    });
 
       plumeGroup.visible = F_thrust > 0;
       if (F_thrust > 0) {
