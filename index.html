@@ -730,7 +730,7 @@
       const streakSpeed = 4 + v * 2.2;
       airStreaks.forEach((st) => {
         st.phase = (st.phase + streakSpeed * dt) % 14;
-        st.mesh.position.z = -st.phase + 2;
+        st.mesh.position.z = st.phase - 12;
         st.mesh.scale.z = 0.5 + speedFactor * 1.6;
       });
 
