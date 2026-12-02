@@ -673,15 +673,20 @@
       const m = Number(massSlider.value);
       const pressFactor = Number(pressSlider.value) / 100;
       const prof = PROFILES[modeSelect.value];
+      const geom = JSON.parse(localStorage.getItem("aerobike_geometry") || "{}");
+      const thrustMult = typeof geom.thrustMult === "number" ? geom.thrustMult : 1.0;
+      const cxSDelta = typeof geom.cxSDelta === "number" ? geom.cxSDelta : 0.0;
+      const enduranceMult = typeof geom.enduranceMult === "number" ? geom.enduranceMult : 1.0;
+      const effectiveCxS = Math.max(0.18, 0.40 + cxSDelta);
 
       const F_pedal = (vTarget > 0 && v < vTarget) ? Math.min(115, (vTarget - v) * 45 + 22) : 0;
       let F_thrust = 0;
       if (thrusting && tank > 0) {
-        F_thrust = prof.F0 * pressFactor * Math.pow(tank, prof.exp);
-        tank = Math.max(0, tank - prof.drain * dt);
+      F_thrust = prof.F0 * pressFactor * thrustMult * Math.pow(tank, prof.exp);
+      tank = Math.max(0, tank - (prof.drain / enduranceMult) * dt);
       }
 
-      const F_drag = 0.5 * 1.225 * 0.40 * v * v;
+      const F_drag = 0.5 * 1.225 * effectiveCxS * v * v;
       const F_roll = v > 0.01 ? 0.005 * m * 9.81 : 0;
       v = Math.max(0, v + ((F_pedal + F_thrust - F_drag - F_roll) / m) * dt);
       x += v * dt;
