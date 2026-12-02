@@ -404,6 +404,31 @@
       }
       markers.push({ stripe, post, tree, baseZ: zPos });
     }
+    // Reliefs latéraux (collines basses en fond/bas-côtés) et balises des deux côtés
+    const sidePosts = [];
+    const sidePostMat = new THREE.MeshStandardMaterial({ color: 0xf97316, roughness: 0.45, metalness: 0.25 });
+    for (let i = 0; i < 32; i++) {
+      const zPos = -i * 5;
+      const rightPost = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.055, 0.95, 8), sidePostMat);
+      rightPost.position.set(2.95, 0.47, zPos);
+      rightPost.castShadow = true;
+      scene.add(rightPost);
+      sidePosts.push({ mesh: rightPost, baseZ: zPos });
+    }
+
+    const hillMat = new THREE.MeshStandardMaterial({ color: 0x1b362d, roughness: 0.95, metalness: 0.02 });
+    const hills = [];
+    for (let i = 0; i < 18; i++) {
+      const side = i % 2 === 0 ? 1 : -1;
+      const radius = 5 + (i % 4) * 3.5;
+      const heightHill = 2.2 + (i % 3) * 1.6;
+      const hill = new THREE.Mesh(new THREE.ConeGeometry(radius, heightHill, 10), hillMat);
+      const hx = side * (16 + (i % 4) * 7);
+      const hz = -12 - i * 11;
+      hill.position.set(hx, heightHill * 0.42, hz);
+      scene.add(hill);
+      hills.push({ mesh: hill, baseX: hx, baseZ: hz, heightHill });
+    }
 
     // Filets d'air / particules de vent autour du vélo
     const airStreaks = [];
@@ -748,6 +773,19 @@
         mk.stripe.position.z = z;
         mk.post.position.z = z;
         if (mk.tree) mk.tree.position.z = z - 2;
+      });
+       sidePosts.forEach((sp) => {
+        let z = sp.baseZ + shift;
+        if (z > 12) z -= loopLen;
+        sp.mesh.position.z = z;
+      });
+
+      const hillLoop = 198;
+      const hillShift = x * 0.65;
+      hills.forEach((hl) => {
+        let z = hl.baseZ + hillShift;
+        const wrapped = ((z + 170) % hillLoop + hillLoop) % hillLoop - 170;
+        hl.mesh.position.z = wrapped;
       });
 
       
