@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>AeroBike Lab — Étude du Propulseur</title>
+  <title>AeroBike Lab 3D — Inspection du Propulseur</title>
   <style>
     :root {
       --bg: #0f172a;
@@ -20,7 +20,7 @@
 
     body {
       margin: 0;
-      padding: 24px;
+      padding: 20px;
       font-family: "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
       background: radial-gradient(circle at top, #1e293b 0%, var(--bg) 75%);
       color: var(--text);
@@ -33,7 +33,7 @@
       max-width: 1040px;
       display: flex;
       flex-direction: column;
-      gap: 16px;
+      gap: 14px;
     }
 
     header {
@@ -44,32 +44,44 @@
       gap: 12px;
     }
 
-    header h1 { margin: 0; font-size: 1.45rem; }
+    header h1 { margin: 0; font-size: 1.4rem; }
 
-    a.btn-back {
+    .header-actions {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+      align-items: center;
+    }
+
+    a.btn-back, button {
       color: var(--text);
       text-decoration: none;
       background: #334155;
+      border: none;
       padding: 9px 14px;
       border-radius: 8px;
       font-weight: 600;
       font-size: 0.9rem;
+      cursor: pointer;
     }
 
-    a.btn-back:hover { background: #475569; }
+    a.btn-back:hover, button:hover { filter: brightness(1.1); }
+
+    #cutawayBtn.active { background: #0284c7; }
+    #saveGeomBtn { background: #16a34a; }
 
     .card {
       background: var(--panel);
       border: 1px solid var(--border);
       border-radius: 12px;
-      padding: 16px 20px;
+      padding: 14px 18px;
       box-shadow: 0 10px 25px rgba(0, 0, 0, 0.25);
     }
 
     .grid-controls {
       display: grid;
       grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
-      gap: 16px;
+      gap: 14px;
     }
 
     .control {
@@ -77,7 +89,7 @@
       flex-direction: column;
       gap: 6px;
       color: var(--muted);
-      font-size: 0.9rem;
+      font-size: 0.88rem;
     }
 
     .control strong { color: var(--text); }
@@ -85,6 +97,7 @@
     select, input[type="range"] {
       width: 100%;
       accent-color: var(--accent);
+      cursor: pointer;
     }
 
     select {
@@ -93,15 +106,50 @@
       border: 1px solid var(--border);
       border-radius: 8px;
       padding: 8px 10px;
-      font-size: 0.92rem;
+      font-size: 0.9rem;
     }
 
-    canvas {
-      display: block;
+    #viewport3d {
+      position: relative;
       width: 100%;
-      height: auto;
-      border-radius: 8px;
+      height: 360px;
+      min-height: 360px;
+      border-radius: 10px;
+      overflow: hidden;
+      background: #091120;
+      cursor: grab;
     }
+
+    #viewport3d:active { cursor: grabbing; }
+
+    .hint {
+      position: absolute;
+      left: 12px;
+      bottom: 10px;
+      background: rgba(15, 23, 42, 0.72);
+      color: #cbd5e1;
+      font-size: 0.78rem;
+      padding: 5px 10px;
+      border-radius: 6px;
+      pointer-events: none;
+    }
+
+    .status-toast {
+      position: absolute;
+      right: 12px;
+      bottom: 10px;
+      background: rgba(22, 163, 74, 0.9);
+      color: #fff;
+      font-size: 0.78rem;
+      font-weight: 600;
+      padding: 5px 10px;
+      border-radius: 6px;
+      opacity: 0;
+      transition: opacity 0.25s ease;
+      pointer-events: none;
+    }
+
+    .status-toast.show { opacity: 1; }
 
     .stats {
       display: grid;
@@ -117,7 +165,7 @@
     }
 
     .stat .label {
-      font-size: 0.78rem;
+      font-size: 0.76rem;
       text-transform: uppercase;
       color: var(--muted);
       margin-bottom: 4px;
@@ -131,7 +179,7 @@
 
     .notes {
       color: var(--muted);
-      font-size: 0.92rem;
+      font-size: 0.9rem;
       line-height: 1.5;
       margin: 0;
     }
@@ -140,8 +188,12 @@
 <body>
   <div class="app">
     <header>
-      <h1>Banc d'étude du Propulseur (Vue agrandie)</h1>
-      <a class="btn-back" href="index.html">← Retour à la piste</a>
+      <h1>Banc d'étude du Propulseur 3D</h1>
+      <div class="header-actions">
+        <button id="cutawayBtn" type="button">Vue coupe : OFF</button>
+        <button id="saveGeomBtn" type="button">Enregistrer pour la piste</button>
+        <a class="btn-back" href="index.html">← Retour à la piste</a>
+      </div>
     </header>
 
     <div class="card grid-controls">
@@ -174,8 +226,11 @@
       </div>
     </div>
 
-    <div class="card" style="padding: 12px;">
-      <canvas id="nozzleCanvas" width="1000" height="320"></canvas>
+    <div class="card" style="padding: 10px;">
+      <div id="viewport3d">
+        <div class="hint">Glisser : rotation 360° • Molette : zoom • Double-clic : recentrer</div>
+        <div id="saveToast" class="status-toast">Géométrie enregistrée</div>
+      </div>
     </div>
 
     <div class="stats">
@@ -184,12 +239,12 @@
         <div class="val" id="effVal">82 %</div>
       </div>
       <div class="stat">
-        <div class="label">Poussée utile (à 100 % tank)</div>
+        <div class="label">Poussée utile estimée</div>
         <div class="val" id="thrustEstVal">245 N</div>
       </div>
       <div class="stat">
         <div class="label">Gain / perte traînée Δ(Cx·S)</div>
-        <div class="val" id="dragDeltaVal">+0.02 m²</div>
+        <div class="val" id="dragDeltaVal">+0.03 m²</div>
       </div>
       <div class="stat">
         <div class="label">Autonomie relative</div>
@@ -199,20 +254,31 @@
 
     <div class="card">
       <p class="notes">
-        <strong>Lecture physique simplifiée :</strong> la poussée nette d'un jet dépend du débit de fluide et de sa vitesse d'éjection ($\approx \dot{m}_{\text{eff}} \cdot v_e$).
-        Un profil mieux adapté augmente la conversion de pression en vitesse de jet, mais une tuyère trop ouverte vide le réservoir plus vite et un carénage volumineux augmente la traînée aérodynamique à haute vitesse.
+        <strong>Lecture physique simplifiée :</strong> l'axe <strong>+X</strong> correspond à l'arrière du vélo (direction d'éjection du jet).
+        Un profil mieux adapté augmente le rendement de détente, tandis qu'un carénage volumineux augmente la réserve de gaz mais ajoute de la traînée aérodynamique.
       </p>
     </div>
   </div>
 
-  <script>
-    const canvas = document.getElementById("nozzleCanvas");
-    const ctx = canvas.getContext("2d");
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js"
+      }
+    }
+  </script>
+  <script type="module">
+    import * as THREE from "three";
+
+    const container = document.getElementById("viewport3d");
+    const saveToast = document.getElementById("saveToast");
 
     const nozzleType = document.getElementById("nozzleType");
     const fairingType = document.getElementById("fairingType");
     const ratioSlider = document.getElementById("ratioSlider");
     const angleSlider = document.getElementById("angleSlider");
+    const cutawayBtn = document.getElementById("cutawayBtn");
+    const saveGeomBtn = document.getElementById("saveGeomBtn");
 
     const ratioVal = document.getElementById("ratioVal");
     const angleVal = document.getElementById("angleVal");
@@ -221,11 +287,110 @@
     const dragDeltaVal = document.getElementById("dragDeltaVal");
     const enduranceVal = document.getElementById("enduranceVal");
 
-    const saved = JSON.parse(localStorage.getItem("aerobike_state") || "{}");
-    const pressFactor = (saved.pressPct || 100) / 100;
-    const baseF0 = saved.mode === "boost" ? 420 : (saved.mode === "gaz" ? 150 : 260);
+    const savedSim = JSON.parse(localStorage.getItem("aerobike_state") || "{}");
+    const pressFactor = (savedSim.pressPct || 100) / 100;
+    const baseF0 = savedSim.mode === "boost" ? 420 : (savedSim.mode === "gaz" ? 150 : 260);
 
-    let flowPhase = 0;
+    const savedGeom = JSON.parse(localStorage.getItem("aerobike_geometry") || "{}");
+    if (savedGeom.nozzleType) nozzleType.value = savedGeom.nozzleType;
+    if (savedGeom.fairingType) fairingType.value = savedGeom.fairingType;
+    if (typeof savedGeom.ratio === "number") ratioSlider.value = savedGeom.ratio;
+    if (typeof savedGeom.angleDeg === "number") angleSlider.value = savedGeom.angleDeg;
+
+    // Scène 3D
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0x091120);
+
+    const width = container.clientWidth || 980;
+    const height = container.clientHeight || 360;
+    const camera = new THREE.PerspectiveCamera(45, width / height, 0.1, 100);
+
+    const renderer = new THREE.WebGLRenderer({ antialias: true });
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    renderer.setSize(width, height);
+    container.appendChild(renderer.domElement);
+
+    scene.add(new THREE.AmbientLight(0xffffff, 0.75));
+    const keyLight = new THREE.DirectionalLight(0xffffff, 1.35);
+    keyLight.position.set(6, 9, 7);
+    scene.add(keyLight);
+    const rimLight = new THREE.DirectionalLight(0x38bdf8, 0.65);
+    rimLight.position.set(-6, -4, -6);
+    scene.add(rimLight);
+
+    const grid = new THREE.GridHelper(12, 24, 0x1e3a5f, 0x132238);
+    grid.position.y = -1.35;
+    scene.add(grid);
+
+    // Contrôle orbite simple à la souris
+    let yaw = 0.55;
+    let pitch = 0.28;
+    let distance = 6.2;
+    let isDragging = false;
+    let prevX = 0;
+    let prevY = 0;
+
+    function applyCameraOrbit() {
+      const clampedPitch = Math.max(-1.1, Math.min(1.25, pitch));
+      camera.position.x = distance * Math.cos(clampedPitch) * Math.sin(yaw);
+      camera.position.y = distance * Math.sin(clampedPitch);
+      camera.position.z = distance * Math.cos(clampedPitch) * Math.cos(yaw);
+      camera.lookAt(0.3, 0, 0);
+    }
+    applyCameraOrbit();
+
+    container.addEventListener("mousedown", (e) => {
+      isDragging = true;
+      prevX = e.clientX;
+      prevY = e.clientY;
+    });
+    window.addEventListener("mouseup", () => { isDragging = false; });
+    window.addEventListener("mousemove", (e) => {
+      if (!isDragging) return;
+      yaw -= (e.clientX - prevX) * 0.008;
+      pitch += (e.clientY - prevY) * 0.008;
+      prevX = e.clientX;
+      prevY = e.clientY;
+      applyCameraOrbit();
+    });
+    container.addEventListener("wheel", (e) => {
+      e.preventDefault();
+      distance = Math.max(3.2, Math.min(11, distance + e.deltaY * 0.004));
+      applyCameraOrbit();
+    }, { passive: false });
+    container.addEventListener("dblclick", () => {
+      yaw = 0.55;
+      pitch = 0.28;
+      distance = 6.2;
+      applyCameraOrbit();
+    });
+
+    // Groupe propulseur 3D
+    const propulsorGroup = new THREE.Group();
+    scene.add(propulsorGroup);
+
+    let cutaway = false;
+    cutawayBtn.addEventListener("click", () => {
+      cutaway = !cutaway;
+      cutawayBtn.classList.toggle("active", cutaway);
+      cutawayBtn.textContent = "Vue coupe : " + (cutaway ? "ON" : "OFF");
+      rebuildPropulsor();
+    });
+
+    let tankMesh = null;
+    let noseMesh = null;
+    let nozzleGroup = new THREE.Group();
+    propulsorGroup.add(nozzleGroup);
+
+    // Particules de flux dans la tuyère et le jet
+    const particles = [];
+    const pGeo = new THREE.SphereGeometry(0.045, 8, 8);
+    for (let i = 0; i < 24; i++) {
+      const pMat = new THREE.MeshBasicMaterial({ color: 0xfde047, transparent: true, opacity: 0.9 });
+      const mesh = new THREE.Mesh(pGeo, pMat);
+      nozzleGroup.add(mesh);
+      particles.push({ mesh, mat: pMat, seed: i / 24 });
+    }
 
     function computeModel() {
       const ratio = Number(ratioSlider.value);
@@ -238,18 +403,18 @@
         laval: 0.92
       }[nozzleType.value];
 
-      // Optimal autour de ratio = 1.6 pour la détente simplifiée
       const ratioPenalty = Math.min(0.22, Math.pow(ratio - 1.6, 2) * 0.12);
       const efficiency = Math.max(0.45, Math.min(0.97, nozzleBaseEff - ratioPenalty));
 
       const fairingSpec = {
-        cylinder:   { dCxS: 0.03, capFactor: 1.00, noseLen: 18, bodyH: 76 },
-        streamlined:{ dCxS: -0.02, capFactor: 1.05, noseLen: 52, bodyH: 72 },
-        wide:       { dCxS: 0.08, capFactor: 1.35, noseLen: 26, bodyH: 96 }
+        cylinder:    { dCxS: 0.03,  capFactor: 1.00, noseLen: 0.25, radius: 0.52 },
+        streamlined: { dCxS: -0.02, capFactor: 1.05, noseLen: 0.85, radius: 0.48 },
+        wide:        { dCxS: 0.08,  capFactor: 1.35, noseLen: 0.38, radius: 0.66 }
       }[fairingType.value];
 
       const flowFactor = (0.65 + 0.35 * ratio) * fairingSpec.capFactor;
-      const thrustNet = baseF0 * pressFactor * efficiency * (0.75 + 0.25 * ratio) * Math.cos(angleRad);
+      const thrustMult = efficiency * (0.75 + 0.25 * ratio) * Math.cos(angleRad);
+      const thrustNet = baseF0 * pressFactor * thrustMult;
       const enduranceMult = 1 / Math.max(0.35, flowFactor * 0.85);
 
       return {
@@ -258,103 +423,91 @@
         angleRad,
         efficiency,
         fairingSpec,
+        thrustMult,
         thrustNet,
         enduranceMult
       };
     }
 
-    function drawPropulsor(m) {
-      ctx.clearRect(0, 0, canvas.width, canvas.height);
+    function rebuildPropulsor() {
+      const m = computeModel();
+      const bodyLen = 1.8;
+      const r = m.fairingSpec.radius;
 
-      // Fond grille technique
-      ctx.fillStyle = "#0b1220";
-      ctx.fillRect(0, 0, canvas.width, canvas.height);
-      ctx.strokeStyle = "rgba(148, 163, 184, 0.08)";
-      ctx.lineWidth = 1;
-      for (let gx = 0; gx < canvas.width; gx += 40) {
-        ctx.beginPath(); ctx.moveTo(gx, 0); ctx.lineTo(gx, canvas.height); ctx.stroke();
+      if (tankMesh) propulsorGroup.remove(tankMesh);
+      if (noseMesh) propulsorGroup.remove(noseMesh);
+
+      const shellMat = new THREE.MeshStandardMaterial({
+        color: 0x38bdf8,
+        metalness: 0.35,
+        roughness: 0.3,
+        transparent: cutaway,
+        opacity: cutaway ? 0.28 : 1.0,
+        side: cutaway ? THREE.DoubleSide : THREE.FrontSide
+      });
+
+      tankMesh = new THREE.Mesh(new THREE.CylinderGeometry(r, r, bodyLen, 28, 1, cutaway), shellMat);
+      tankMesh.rotation.z = Math.PI / 2;
+      tankMesh.position.x = -0.3;
+      propulsorGroup.add(tankMesh);
+
+      noseMesh = new THREE.Mesh(
+        new THREE.ConeGeometry(r, m.fairingSpec.noseLen, 28, 1, cutaway),
+        shellMat
+      );
+      noseMesh.rotation.z = Math.PI / 2;
+      noseMesh.position.x = -0.3 - bodyLen / 2 - m.fairingSpec.noseLen / 2;
+      propulsorGroup.add(noseMesh);
+
+      // Reconstruire la paroi de tuyère à l'extrémité arrière du réservoir
+      while (nozzleGroup.children.length > 0) {
+        const ch = nozzleGroup.children[0];
+        if (ch !== particles[0]?.mesh) {
+          nozzleGroup.remove(ch);
+        } else {
+          break;
+        }
       }
-      for (let gy = 0; gy < canvas.height; gy += 40) {
-        ctx.beginPath(); ctx.moveTo(0, gy); ctx.lineTo(canvas.width, gy); ctx.stroke();
-      }
+      // Garder uniquement les particules et recréer le profil LatheGeometry
+      nozzleGroup.clear();
+      particles.forEach((p) => nozzleGroup.add(p.mesh));
 
-      const centerY = 160;
-      const tankLeft = 170;
-      const tankRight = 470;
-      const halfH = m.fairingSpec.bodyH / 2;
-      const nose = m.fairingSpec.noseLen;
+      const nozzleXStart = -0.3 + bodyLen / 2;
+      nozzleGroup.position.set(nozzleXStart, 0, 0);
+      nozzleGroup.rotation.z = -m.angleRad;
 
-      // Réservoir (avec nez profilé à gauche)
-      ctx.beginPath();
-      ctx.moveTo(tankLeft + nose, centerY - halfH);
-      ctx.quadraticCurveTo(tankLeft, centerY, tankLeft + nose, centerY + halfH);
-      ctx.lineTo(tankRight, centerY + halfH);
-      ctx.lineTo(tankRight, centerY - halfH);
-      ctx.closePath();
-      ctx.fillStyle = "rgba(56, 189, 248, 0.16)";
-      ctx.fill();
-      ctx.strokeStyle = "#38bdf8";
-      ctx.lineWidth = 2.5;
-      ctx.stroke();
+      const throatR = Math.max(0.14, (r * 0.65) / Math.sqrt(m.ratio));
+      const exitR = Math.min(r * 1.15, throatR * m.ratio);
+      const len = 1.15;
 
-      // Tuyère orientable à droite du réservoir
-      ctx.save();
-      ctx.translate(tankRight, centerY);
-      ctx.rotate(m.angleRad);
-
-      const throatHalf = Math.max(10, 26 / Math.sqrt(m.ratio));
-      const exitHalf = Math.min(54, throatHalf * m.ratio);
-      const nozzleLen = 135;
-
-      ctx.beginPath();
+      const pts = [];
       if (nozzleType.value === "straight") {
-        ctx.moveTo(0, -halfH * 0.75);
-        ctx.lineTo(nozzleLen, -halfH * 0.75);
-        ctx.moveTo(0, halfH * 0.75);
-        ctx.lineTo(nozzleLen, halfH * 0.75);
+        pts.push(new THREE.Vector2(r * 0.85, 0), new THREE.Vector2(r * 0.85, len));
       } else if (nozzleType.value === "convergent") {
-        ctx.moveTo(0, -halfH * 0.75);
-        ctx.lineTo(nozzleLen, -throatHalf);
-        ctx.moveTo(0, halfH * 0.75);
-        ctx.lineTo(nozzleLen, throatHalf);
+        pts.push(new THREE.Vector2(r * 0.85, 0), new THREE.Vector2(throatR, len));
       } else {
-        // Profil type De Laval : convergence puis divergence
-        ctx.moveTo(0, -halfH * 0.75);
-        ctx.quadraticCurveTo(nozzleLen * 0.35, -throatHalf, nozzleLen * 0.5, -throatHalf);
-        ctx.quadraticCurveTo(nozzleLen * 0.75, -throatHalf, nozzleLen, -exitHalf);
-
-        ctx.moveTo(0, halfH * 0.75);
-        ctx.quadraticCurveTo(nozzleLen * 0.35, throatHalf, nozzleLen * 0.5, throatHalf);
-        ctx.quadraticCurveTo(nozzleLen * 0.75, throatHalf, nozzleLen, exitHalf);
-      }
-      ctx.strokeStyle = "#f97316";
-      ctx.lineWidth = 3.5;
-      ctx.stroke();
-
-      // Lignes de flux / particules de gaz accélérées
-      const jetSpread = nozzleType.value === "straight" ? halfH * 0.6 : exitHalf * 0.85;
-      const jetSpeed = 140 + m.efficiency * 260;
-      for (let i = 0; i < 14; i++) {
-        const u = ((flowPhase * (jetSpeed / 260) + i / 14) % 1);
-        const px = 20 + u * (nozzleLen + 260);
-        const yOffset = Math.sin(i * 1.9 + flowPhase * 4) * (jetSpread * (0.35 + 0.65 * u));
-        const alpha = Math.max(0, 1 - u * 0.95);
-
-        ctx.fillStyle = `rgba(253, 224, 71, ${alpha.toFixed(2)})`;
-        ctx.beginPath();
-        ctx.arc(px, yOffset, 3.2, 0, Math.PI * 2);
-        ctx.fill();
+        pts.push(
+          new THREE.Vector2(r * 0.85, 0),
+          new THREE.Vector2(throatR, len * 0.45),
+          new THREE.Vector2(exitR, len)
+        );
       }
 
-      ctx.restore();
+      const nozzleGeo = new THREE.LatheGeometry(pts, 28);
+      nozzleGeo.rotateZ(-Math.PI / 2);
+      const nozzleMat = new THREE.MeshStandardMaterial({
+        color: 0xf97316,
+        metalness: 0.55,
+        roughness: 0.28,
+        transparent: cutaway,
+        opacity: cutaway ? 0.35 : 1.0,
+        side: THREE.DoubleSide
+      });
+      const nozzleMesh = new THREE.Mesh(nozzleGeo, nozzleMat);
+      nozzleGroup.add(nozzleMesh);
 
-      // Légende directe sur le schéma
-      ctx.fillStyle = "#cbd5e1";
-      ctx.font = "13px Segoe UI, Arial";
-      ctx.fillText("Entrée / Carénage", tankLeft, 34);
-      ctx.fillText("Réservoir", (tankLeft + tankRight) / 2 - 28, 34);
-      ctx.fillText("Tuyère & détente", tankRight + 15, 34);
-
+      ratioVal.textContent = m.ratio.toFixed(1);
+      angleVal.textContent = m.angleDeg;
       effVal.textContent = Math.round(m.efficiency * 100) + " %";
       thrustEstVal.textContent = Math.max(0, m.thrustNet).toFixed(0) + " N";
       const sign = m.fairingSpec.dCxS >= 0 ? "+" : "";
@@ -362,17 +515,64 @@
       enduranceVal.textContent = m.enduranceMult.toFixed(2) + "×";
     }
 
-    function loop() {
-      ratioVal.textContent = Number(ratioSlider.value).toFixed(1);
-      angleVal.textContent = angleSlider.value;
-
+    function saveGeometry() {
       const m = computeModel();
-      drawPropulsor(m);
-      flowPhase = (flowPhase + 0.015) % 1;
-      requestAnimationFrame(loop);
+      localStorage.setItem("aerobike_geometry", JSON.stringify({
+        nozzleType: nozzleType.value,
+        fairingType: fairingType.value,
+        ratio: m.ratio,
+        angleDeg: m.angleDeg,
+        thrustMult: m.thrustMult,
+        cxSDelta: m.fairingSpec.dCxS,
+        enduranceMult: m.enduranceMult
+      }));
+      saveToast.classList.add("show");
+      setTimeout(() => saveToast.classList.remove("show"), 1600);
     }
 
+    [nozzleType, fairingType, ratioSlider, angleSlider].forEach((el) => {
+      el.addEventListener("input", () => {
+        rebuildPropulsor();
+        saveGeometry();
+      });
+      el.addEventListener("change", () => {
+        rebuildPropulsor();
+        saveGeometry();
+      });
+    });
+
+    saveGeomBtn.addEventListener("click", saveGeometry);
+
+    rebuildPropulsor();
+    saveGeometry();
+
+    let phase = 0;
+    function loop() {
+      const m = computeModel();
+      phase = (phase + 0.018 * (0.6 + m.efficiency)) % 1;
+
+      const spreadMax = nozzleType.value === "straight" ? m.fairingSpec.radius * 0.55 : Math.min(0.65, 0.18 * m.ratio);
+      particles.forEach((p, idx) => {
+        const u = (phase + p.seed) % 1;
+        const px = u * 2.5;
+        const angle = idx * 2.39996 + phase * 6;
+        const rad = u * spreadMax * (0.3 + 0.7 * Math.sin(idx + phase * 5));
+        p.mesh.position.set(px, Math.cos(angle) * rad, Math.sin(angle) * rad);
+        p.mat.opacity = Math.max(0, (1 - u) * 0.9);
+      });
+
+      renderer.render(scene, camera);
+      requestAnimationFrame(loop);
+    }
     loop();
+
+    window.addEventListener("resize", () => {
+      const w = container.clientWidth || 980;
+      const h = container.clientHeight || 360;
+      camera.aspect = w / h;
+      camera.updateProjectionMatrix();
+      renderer.setSize(w, h);
+    });
   </script>
 </body>
 </html>
