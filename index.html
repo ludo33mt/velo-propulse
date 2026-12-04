@@ -74,7 +74,7 @@
   <div class="app">
     <header>
       <h1>AeroBike Lab 3D — Banc d'essai Propulsion</h1>
-      <span>Rendu WebGL Three.js • Relief ondulé, textures &amp; contrôles</span>
+      <span>Rendu WebGL Three.js • PBR, ombres &amp; post-processing</span>
     </header>
 
     <div class="card controls">
@@ -123,14 +123,19 @@
   <script type="importmap">
     {
       "imports": {
-        "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js"
+        "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+        "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
       }
     }
   </script>
   <script type="module">
     import * as THREE from "three";
-    import { RoomEnvironment } from "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/environments/RoomEnvironment.js";
-    import { GLTFLoader } from "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/loaders/GLTFLoader.js";
+    import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
+    import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
+    import { EffectComposer } from "three/addons/postprocessing/EffectComposer.js";
+    import { RenderPass } from "three/addons/postprocessing/RenderPass.js";
+    import { OutputPass } from "three/addons/postprocessing/OutputPass.js";
+
     const container = document.getElementById("viewport");
     const fallbackMsg = document.getElementById("fallbackMsg");
 
@@ -141,7 +146,7 @@
 
     let renderer;
     try {
-      renderer = new THREE.WebGLRenderer({ antialias: true });
+      renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: "high-performance" });
     } catch (err) {
       showError("WebGL n'a pas pu démarrer dans ce navigateur.<br>Vérifie l'accélération matérielle ou essaie un autre navigateur.");
       throw err;
@@ -150,12 +155,12 @@
     renderer.shadowMap.enabled = true;
     renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 1.08;
+    renderer.toneMappingExposure = 1.04;
 
     const scene = new THREE.Scene();
-    const horizonColor = new THREE.Color(0x38bdf8);
-    scene.background = horizonColor;
-    scene.fog = new THREE.FogExp2(0x38bdf8, 0.011);
+    const horizonColor = new THREE.Color(0x8ec5e8);
+    scene.background = new THREE.Color(0x6bb8e8);
+    scene.fog = new THREE.FogExp2(horizonColor.getHex(), 0.0065);
 
     const width = container.clientWidth || 900;
     const height = container.clientHeight || 410;
@@ -163,11 +168,20 @@
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
     renderer.setSize(width, height);
     container.appendChild(renderer.domElement);
+
+    // Environnement PBR (RoomEnvironment)
     const pmremGenerator = new THREE.PMREMGenerator(renderer);
     const envTex = pmremGenerator.fromScene(new RoomEnvironment(), 0.04).texture;
     scene.environment = envTex;
-    scene.environmentIntensity = 0.65;
+    scene.environmentIntensity = 0.75;
     pmremGenerator.dispose();
+
+    // Post-traitement (EffectComposer)
+    const composer = new EffectComposer(renderer);
+    const renderPass = new RenderPass(scene, camera);
+    const outputPass = new OutputPass();
+    composer.addPass(renderPass);
+    composer.addPass(outputPass);
 
     // Ciel en dégradé
     function createSkyTexture() {
@@ -193,26 +207,27 @@
     );
     scene.add(skyDome);
 
-    // Soleil + lumières
+    // Soleil + lumières + ombres
     const sunMesh = new THREE.Mesh(
       new THREE.SphereGeometry(4.2, 20, 20),
       new THREE.MeshBasicMaterial({ color: 0xfef08a, fog: false })
     );
     scene.add(sunMesh);
 
-    const hemiLight = new THREE.HemisphereLight(0xbae6fd, 0x1e293b, 0.9);
+    const hemiLight = new THREE.HemisphereLight(0xdff3ff, 0x1e293b, 0.8);
     scene.add(hemiLight);
 
-    const sunLight = new THREE.DirectionalLight(0xfffbeb, 1.5);
+    const sunLight = new THREE.DirectionalLight(0xfff6e5, 1.85);
     sunLight.castShadow = true;
-    sunLight.shadow.mapSize.set(1024, 1024);
-    sunLight.shadow.camera.near = 2;
-    sunLight.shadow.camera.far = 90;
-    const d = 14;
-    sunLight.shadow.camera.left = -d;
-    sunLight.shadow.camera.right = d;
-    sunLight.shadow.camera.top = d;
-    sunLight.shadow.camera.bottom = -d;
+    sunLight.shadow.mapSize.set(2048, 2048);
+    sunLight.shadow.camera.near = 1;
+    sunLight.shadow.camera.far = 120;
+    const shadowBound = 22;
+    sunLight.shadow.camera.left = -shadowBound;
+    sunLight.shadow.camera.right = shadowBound;
+    sunLight.shadow.camera.top = shadowBound;
+    sunLight.shadow.camera.bottom = -shadowBound;
+    sunLight.shadow.bias = -0.0005;
     scene.add(sunLight);
 
     // Nuages
@@ -222,7 +237,8 @@
       roughness: 0.95,
       metalness: 0.0,
       transparent: true,
-      opacity: 0.88
+      opacity: 0.88,
+      envMapIntensity: 0.4
     });
 
     function createCloud(xPos, yPos, zPos, scale) {
@@ -354,7 +370,13 @@
     // Sol, piste et bordures
     const ground = new THREE.Mesh(
       new THREE.PlaneGeometry(260, 320),
-      new THREE.MeshStandardMaterial({ map: grassTex, bumpMap: grassTex, bumpScale: 0.02, roughness: 0.95 })
+      new THREE.MeshStandardMaterial({
+        map: grassTex,
+        bumpMap: grassTex,
+        bumpScale: 0.02,
+        roughness: 0.95,
+        envMapIntensity: 0.35
+      })
     );
     ground.rotation.x = -Math.PI / 2;
     ground.receiveShadow = true;
@@ -362,14 +384,20 @@
 
     const road = new THREE.Mesh(
       new THREE.PlaneGeometry(5.2, 320),
-      new THREE.MeshStandardMaterial({ map: asphaltTex, bumpMap: asphaltTex, bumpScale: 0.025, roughness: 0.88 })
+      new THREE.MeshStandardMaterial({
+        map: asphaltTex,
+        bumpMap: asphaltTex,
+        bumpScale: 0.025,
+        roughness: 0.88,
+        envMapIntensity: 0.45
+      })
     );
     road.rotation.x = -Math.PI / 2;
     road.position.y = 0.01;
     road.receiveShadow = true;
     scene.add(road);
 
-    const borderMat = new THREE.MeshStandardMaterial({ color: 0x94a3b8, roughness: 0.7 });
+    const borderMat = new THREE.MeshStandardMaterial({ color: 0x94a3b8, roughness: 0.7, envMapIntensity: 0.5 });
     [-2.65, 2.65].forEach((bx) => {
       const curb = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.06, 320), borderMat);
       curb.position.set(bx, 0.03, 0);
@@ -380,9 +408,9 @@
     // Repères de piste
     const markers = [];
     const stripeMat = new THREE.MeshBasicMaterial({ color: 0xf8fafc });
-    const postMat = new THREE.MeshStandardMaterial({ color: 0x38bdf8, roughness: 0.4, metalness: 0.3 });
-    const trunkMat = new THREE.MeshStandardMaterial({ color: 0x451a03, roughness: 0.9 });
-    const foliageMat = new THREE.MeshStandardMaterial({ color: 0x166534, roughness: 0.8 });
+    const postMat = new THREE.MeshStandardMaterial({ color: 0x38bdf8, roughness: 0.4, metalness: 0.3, envMapIntensity: 0.8 });
+    const trunkMat = new THREE.MeshStandardMaterial({ color: 0x451a03, roughness: 0.9, envMapIntensity: 0.35 });
+    const foliageMat = new THREE.MeshStandardMaterial({ color: 0x166534, roughness: 0.8, envMapIntensity: 0.4 });
 
     for (let i = 0; i < 32; i++) {
       const zPos = -i * 5;
@@ -414,7 +442,7 @@
 
     // Balises droites + reliefs latéraux ondulés
     const sidePosts = [];
-    const sidePostMat = new THREE.MeshStandardMaterial({ color: 0xf97316, roughness: 0.45, metalness: 0.25 });
+    const sidePostMat = new THREE.MeshStandardMaterial({ color: 0xf97316, roughness: 0.45, metalness: 0.25, envMapIntensity: 0.8 });
     for (let i = 0; i < 32; i++) {
       const zPos = -i * 5;
       const rightPost = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.055, 0.95, 8), sidePostMat);
@@ -455,7 +483,8 @@
         bumpScale: 0.025,
         color: 0x86efac,
         roughness: 0.95,
-        metalness: 0.02
+        metalness: 0.02,
+        envMapIntensity: 0.35
       });
 
       const mesh = new THREE.Mesh(geo, mat);
@@ -486,39 +515,42 @@
 
     // Vélo + Cycliste + Propulseur
     const bikeGroup = new THREE.Group();
-    // Option B : chargement optionnel d'un modèle externe (.glb / .gltf)
     const gltfLoader = new GLTFLoader();
-    const EXTERNAL_MODEL_URL = "./assets/bike.glb"; // Place ton fichier .glb ici (ou laisse-le absent)
+    const EXTERNAL_MODEL_URL = "./assets/bike.glb";
     let externalModel = null;
+    let externalCyclist = null;
     const externalWheels = [];
+
+    function configureExternalMesh(root, envIntensity) {
+      root.traverse((child) => {
+        if (child.isMesh) {
+          child.castShadow = true;
+          child.receiveShadow = true;
+          if (child.material) {
+            child.material.envMapIntensity = envIntensity;
+            child.material.needsUpdate = true;
+          }
+        }
+      });
+    }
 
     gltfLoader.load(
       EXTERNAL_MODEL_URL,
       (gltf) => {
         externalModel = gltf.scene;
+        configureExternalMesh(externalModel, 1.05);
         externalModel.traverse((child) => {
-          if (child.isMesh) {
-            child.castShadow = true;
-            child.receiveShadow = true;
-            // Repère optionnel si ton modèle 3D nomme ses roues "Wheel" ou "wheel"
-            if (/wheel|roue/i.test(child.name)) {
-              externalWheels.push(child);
-            }
+          if (child.isMesh && /wheel|roue/i.test(child.name)) {
+            externalWheels.push(child);
           }
         });
 
-        // Ajustement d'échelle et d'orientation par défaut (à adapter selon ton modèle)
-        // 1. Mesure la taille brute du modèle .glb
         const rawBox = new THREE.Box3().setFromObject(externalModel);
         const rawSize = new THREE.Vector3();
         rawBox.getSize(rawSize);
-
-        // 2. Met la plus grande dimension (~longueur du vélo) autour de 1.85 m
         const maxDim = Math.max(rawSize.x, rawSize.y, rawSize.z) || 1;
-        const targetLength = 1.85;
-        externalModel.scale.setScalar(targetLength / maxDim);
+        externalModel.scale.setScalar(1.85 / maxDim);
 
-        // 3. Recalcule la boîte après mise à l'échelle et pose le bas sur y = 0
         externalModel.updateMatrixWorld(true);
         const scaledBox = new THREE.Box3().setFromObject(externalModel);
         const center = new THREE.Vector3();
@@ -527,32 +559,22 @@
         externalModel.position.x -= center.x;
         externalModel.position.z -= center.z;
         externalModel.position.y -= scaledBox.min.y;
-        // Aligne le vélo dans l'axe de la route (teste Math.PI / 2 ou -Math.PI / 2)
         externalModel.rotation.y = Math.PI / 2;
-        //scene.add(externalModel);
 
-        // Masque le vélo procédural une fois le modèle .glb chargé
-        bikeGroup.visible = true;
+        scene.add(externalModel);
+        bikeGroup.visible = false;
       },
       undefined,
       () => {
-        // Pas de fichier .glb trouvé (ou erreur réseau/CORS) : on garde le rendu procédural
         bikeGroup.visible = true;
       }
-      
     );
-    let externalCyclist = null;
 
     gltfLoader.load(
       "./assets/cyclist.glb",
       (gltf) => {
         externalCyclist = gltf.scene;
-        externalCyclist.traverse((child) => {
-          if (child.isMesh) {
-            child.castShadow = true;
-            child.receiveShadow = true;
-          }
-        });
+        configureExternalMesh(externalCyclist, 0.85);
 
         const cBox = new THREE.Box3().setFromObject(externalCyclist);
         const cSize = new THREE.Vector3();
@@ -563,19 +585,26 @@
         externalCyclist.rotation.y = Math.PI / 2;
         externalCyclist.position.set(0, 0.55, 0.05);
 
-        //scene.add(externalCyclist);
+        scene.add(externalCyclist);
       },
       undefined,
       () => {
         // Pas de cyclist.glb : rien de cassé
       }
     );
+
     scene.add(bikeGroup);
 
     const tireGeo = new THREE.TorusGeometry(0.35, 0.045, 14, 32);
-    const tireMat = new THREE.MeshStandardMaterial({ map: tireTex, bumpMap: tireTex, bumpScale: 0.015, roughness: 0.85 });
+    const tireMat = new THREE.MeshStandardMaterial({
+      map: tireTex,
+      bumpMap: tireTex,
+      bumpScale: 0.015,
+      roughness: 0.85,
+      envMapIntensity: 0.4
+    });
     const rimGeo = new THREE.TorusGeometry(0.30, 0.015, 8, 28);
-    const rimMat = new THREE.MeshStandardMaterial({ color: 0xcbd5e1, metalness: 0.7, roughness: 0.25 });
+    const rimMat = new THREE.MeshStandardMaterial({ color: 0xcbd5e1, metalness: 0.7, roughness: 0.25, envMapIntensity: 1.1 });
 
     function makeWheel(zPos) {
       const wGroup = new THREE.Group();
@@ -586,7 +615,7 @@
       rim.rotation.y = Math.PI / 2;
       wGroup.add(tire, rim);
 
-      const spokeMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, metalness: 0.85, roughness: 0.2 });
+      const spokeMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, metalness: 0.85, roughness: 0.2, envMapIntensity: 1.1 });
       const spokeGeo = new THREE.CylinderGeometry(0.004, 0.004, 0.60, 6);
       for (let s = 0; s < 8; s++) {
         const spoke = new THREE.Mesh(spokeGeo, spokeMat);
@@ -607,7 +636,8 @@
       metalness: 0.25,
       roughness: 0.28,
       clearcoat: 0.85,
-      clearcoatRoughness: 0.12
+      clearcoatRoughness: 0.12,
+      envMapIntensity: 1.15
     });
     function addTube(p1, p2, radius = 0.025, mat = frameMat) {
       const start = new THREE.Vector3(...p1);
@@ -642,7 +672,7 @@
     bikeGroup.add(crankPivot);
 
     const crankRadius = 0.14;
-    const crankMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, metalness: 0.7, roughness: 0.3 });
+    const crankMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, metalness: 0.7, roughness: 0.3, envMapIntensity: 1.0 });
     const leftCrank = new THREE.Mesh(new THREE.BoxGeometry(0.025, 0.025, crankRadius), crankMat);
     leftCrank.position.set(0.11, 0, crankRadius / 2);
     crankPivot.add(leftCrank);
@@ -655,7 +685,7 @@
     tankGroup.position.set(0, 0.74, 0.46);
     const tankBody = new THREE.Mesh(
       new THREE.CylinderGeometry(0.115, 0.115, 0.56, 24),
-      new THREE.MeshStandardMaterial({ map: tankTex, metalness: 0.35, roughness: 0.3 })
+      new THREE.MeshStandardMaterial({ map: tankTex, metalness: 0.35, roughness: 0.3, envMapIntensity: 1.0 })
     );
     tankBody.rotation.x = Math.PI / 2;
     tankBody.rotation.y = Math.PI / 2;
@@ -663,7 +693,7 @@
 
     const nozzleMesh = new THREE.Mesh(
       new THREE.CylinderGeometry(0.065, 0.09, 0.14, 18),
-      new THREE.MeshPhysicalMaterial({ color: 0x64748b, metalness: 0.85, roughness: 0.24, clearcoat: 0.2 })
+      new THREE.MeshPhysicalMaterial({ color: 0x64748b, metalness: 0.85, roughness: 0.24, clearcoat: 0.2, envMapIntensity: 1.15 })
     );
     nozzleMesh.rotation.x = Math.PI / 2;
     nozzleMesh.position.z = 0.33;
@@ -701,7 +731,7 @@
     plumeGroup.add(outerCone, innerCone);
     bikeGroup.add(plumeGroup);
 
-    const jerseyMat = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.65 });
+    const jerseyMat = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.65, envMapIntensity: 0.65 });
     const torso = new THREE.Mesh(new THREE.CylinderGeometry(0.125, 0.145, 0.46, 14), jerseyMat);
     torso.position.set(0, 1.05, 0.06);
     torso.rotation.x = -0.58;
@@ -710,7 +740,7 @@
 
     const helmet = new THREE.Mesh(
       new THREE.SphereGeometry(0.13, 18, 18),
-      new THREE.MeshPhysicalMaterial({ color: 0xfacc15, metalness: 0.1, roughness: 0.25, clearcoat: 0.9, clearcoatRoughness: 0.1 })
+      new THREE.MeshPhysicalMaterial({ color: 0xfacc15, metalness: 0.1, roughness: 0.25, clearcoat: 0.9, clearcoatRoughness: 0.1, envMapIntensity: 1.0 })
     );
     helmet.position.set(0, 1.36, -0.20);
     helmet.castShadow = true;
@@ -718,7 +748,7 @@
 
     const visor = new THREE.Mesh(
       new THREE.BoxGeometry(0.17, 0.055, 0.08),
-      new THREE.MeshStandardMaterial({ color: 0x0f172a, metalness: 0.85, roughness: 0.15 })
+      new THREE.MeshStandardMaterial({ color: 0x0f172a, metalness: 0.85, roughness: 0.15, envMapIntensity: 1.1 })
     );
     visor.position.set(0, 1.35, -0.30);
     bikeGroup.add(visor);
@@ -727,7 +757,7 @@
       addTube([ax, 1.20, -0.10], [ax * 1.25, 0.86, -0.46], 0.036, jerseyMat);
     });
 
-    const legMat = new THREE.MeshStandardMaterial({ color: 0x0284c7, roughness: 0.7 });
+    const legMat = new THREE.MeshStandardMaterial({ color: 0x0284c7, roughness: 0.7, envMapIntensity: 0.6 });
     const thighGeo = new THREE.CylinderGeometry(0.052, 0.045, 0.28, 12);
     const calfGeo = new THREE.CylinderGeometry(0.044, 0.035, 0.28, 12);
 
@@ -850,7 +880,7 @@
 
     function animate() {
       if (paused) {
-        renderer.render(scene, camera);
+        composer.render();
         requestAnimationFrame(animate);
         return;
       }
@@ -951,7 +981,7 @@
       document.getElementById("dragVal").textContent = F_drag.toFixed(0);
       document.getElementById("tankVal").textContent = Math.round(tank * 100);
 
-      renderer.render(scene, camera);
+      composer.render();
       requestAnimationFrame(animate);
     }
     animate();
@@ -962,6 +992,7 @@
       camera.aspect = w / h;
       camera.updateProjectionMatrix();
       renderer.setSize(w, h);
+      composer.setSize(w, h);
     });
   </script>
 </body>
