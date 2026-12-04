@@ -134,8 +134,8 @@
     import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
     import { EffectComposer } from "three/addons/postprocessing/EffectComposer.js";
     import { RenderPass } from "three/addons/postprocessing/RenderPass.js";
-    import { OutputPass } from "three/addons/postprocessing/OutputPass.js";
     import { UnrealBloomPass } from "three/addons/postprocessing/UnrealBloomPass.js";
+    import { OutputPass } from "three/addons/postprocessing/OutputPass.js";
 
     const container = document.getElementById("viewport");
     const fallbackMsg = document.getElementById("fallbackMsg");
@@ -177,27 +177,18 @@
     scene.environmentIntensity = 0.75;
     pmremGenerator.dispose();
 
-    // Post-traitement (EffectComposer)
+    // Post-traitement (EffectComposer + UnrealBloomPass subtil)
     const composer = new EffectComposer(renderer);
     const renderPass = new RenderPass(scene, camera);
-    // Post-traitement (EffectComposer)
-    const composer = new EffectComposer(renderer);
-    const renderPass = new RenderPass(scene, camera);
-
-    // Bloom très subtil : (résolution, force, rayon, seuil de luminosité)
     const bloomPass = new UnrealBloomPass(
       new THREE.Vector2(width, height),
-      0.22, // force faible pour rester naturel (0.15 à 0.30 max)
-      0.45, // rayon de diffusion doux
-      0.88  // seuil élevé : seuls le soleil, le panache et les reflets vifs brillent
+      0.22,
+      0.45,
+      0.88
     );
-
     const outputPass = new OutputPass();
     composer.addPass(renderPass);
     composer.addPass(bloomPass);
-    composer.addPass(outputPass);
-    const outputPass = new OutputPass();
-    composer.addPass(renderPass);
     composer.addPass(outputPass);
 
     // Ciel en dégradé
@@ -534,6 +525,7 @@
     const bikeGroup = new THREE.Group();
     const gltfLoader = new GLTFLoader();
     const EXTERNAL_MODEL_URL = "./assets/bike.glb";
+    const USE_EXTERNAL_GLB = false; // Mets true pour réactiver les modèles .glb
     let externalModel = null;
     let externalCyclist = null;
     const externalWheels = [];
@@ -550,75 +542,69 @@
         }
       });
     }
-    window.addEventListener("resize", () => {
-      const w = container.clientWidth || 900;
-      const h = container.clientHeight || 410;
-      camera.aspect = w / h;
-      camera.updateProjectionMatrix();
-      renderer.setSize(w, h);
-      composer.setSize(w, h);
-      bloomPass.setSize(w, h);
-    });
 
-    gltfLoader.load(
-      EXTERNAL_MODEL_URL,
-      (gltf) => {
-        externalModel = gltf.scene;
-        configureExternalMesh(externalModel, 1.05);
-        externalModel.traverse((child) => {
-          if (child.isMesh && /wheel|roue/i.test(child.name)) {
-            externalWheels.push(child);
-          }
-        });
+    if (USE_EXTERNAL_GLB) {
+      gltfLoader.load(
+        EXTERNAL_MODEL_URL,
+        (gltf) => {
+          externalModel = gltf.scene;
+          configureExternalMesh(externalModel, 1.05);
+          externalModel.traverse((child) => {
+            if (child.isMesh && /wheel|roue/i.test(child.name)) {
+              externalWheels.push(child);
+            }
+          });
 
-        const rawBox = new THREE.Box3().setFromObject(externalModel);
-        const rawSize = new THREE.Vector3();
-        rawBox.getSize(rawSize);
-        const maxDim = Math.max(rawSize.x, rawSize.y, rawSize.z) || 1;
-        externalModel.scale.setScalar(1.85 / maxDim);
+          const rawBox = new THREE.Box3().setFromObject(externalModel);
+          const rawSize = new THREE.Vector3();
+          rawBox.getSize(rawSize);
+          const maxDim = Math.max(rawSize.x, rawSize.y, rawSize.z) || 1;
+          externalModel.scale.setScalar(1.85 / maxDim);
 
-        externalModel.updateMatrixWorld(true);
-        const scaledBox = new THREE.Box3().setFromObject(externalModel);
-        const center = new THREE.Vector3();
-        scaledBox.getCenter(center);
+          externalModel.updateMatrixWorld(true);
+          const scaledBox = new THREE.Box3().setFromObject(externalModel);
+          const center = new THREE.Vector3();
+          scaledBox.getCenter(center);
 
-        externalModel.position.x -= center.x;
-        externalModel.position.z -= center.z;
-        externalModel.position.y -= scaledBox.min.y;
-        externalModel.rotation.y = Math.PI / 2;
+          externalModel.position.x -= center.x;
+          externalModel.position.z -= center.z;
+          externalModel.position.y -= scaledBox.min.y;
+          externalModel.rotation.y = Math.PI / 2;
 
-        scene.add(externalModel);
-        bikeGroup.visible = false;
-      },
-      undefined,
-      () => {
-        bikeGroup.visible = true;
-      }
-    );
+          scene.add(externalModel);
+          bikeGroup.visible = false;
+        },
+        undefined,
+        () => {
+          bikeGroup.visible = true;
+        }
+      );
 
-    gltfLoader.load(
-      "./assets/cyclist.glb",
-      (gltf) => {
-        externalCyclist = gltf.scene;
-        configureExternalMesh(externalCyclist, 0.85);
+      gltfLoader.load(
+        "./assets/cyclist.glb",
+        (gltf) => {
+          externalCyclist = gltf.scene;
+          configureExternalMesh(externalCyclist, 0.85);
 
-        const cBox = new THREE.Box3().setFromObject(externalCyclist);
-        const cSize = new THREE.Vector3();
-        cBox.getSize(cSize);
-        const cMax = Math.max(cSize.x, cSize.y, cSize.z) || 1;
-        externalCyclist.scale.setScalar(1.35 / cMax);
+          const cBox = new THREE.Box3().setFromObject(externalCyclist);
+          const cSize = new THREE.Vector3();
+          cBox.getSize(cSize);
+          const cMax = Math.max(cSize.x, cSize.y, cSize.z) || 1;
+          externalCyclist.scale.setScalar(1.35 / cMax);
 
-        externalCyclist.rotation.y = Math.PI / 2;
-        externalCyclist.position.set(0, 0.55, 0.05);
+          externalCyclist.rotation.y = Math.PI / 2;
+          externalCyclist.position.set(0, 0.55, 0.05);
 
-        scene.add(externalCyclist);
-      },
-      undefined,
-      () => {
-        // Pas de cyclist.glb : rien de cassé
-      }
-    );
+          scene.add(externalCyclist);
+        },
+        undefined,
+        () => {
+          // Pas de cyclist.glb : rien de cassé
+        }
+      );
+    }
 
+    bikeGroup.visible = true;
     scene.add(bikeGroup);
 
     const tireGeo = new THREE.TorusGeometry(0.35, 0.045, 14, 32);
@@ -1019,15 +1005,7 @@
       camera.updateProjectionMatrix();
       renderer.setSize(w, h);
       composer.setSize(w, h);
-      window.addEventListener("resize", () => {
-      const w = container.clientWidth || 900;
-      const h = container.clientHeight || 410;
-      camera.aspect = w / h;
-      camera.updateProjectionMatrix();
-      renderer.setSize(w, h);
-      composer.setSize(w, h);
       bloomPass.setSize(w, h);
-    });
     });
   </script>
 </body>
