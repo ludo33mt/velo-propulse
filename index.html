@@ -529,10 +529,10 @@
         externalModel.position.y -= scaledBox.min.y;
         // Aligne le vélo dans l'axe de la route (teste Math.PI / 2 ou -Math.PI / 2)
         externalModel.rotation.y = Math.PI / 2;
-        scene.add(externalModel);
+        //scene.add(externalModel);
 
         // Masque le vélo procédural une fois le modèle .glb chargé
-        bikeGroup.visible = false;
+        bikeGroup.visible = true;
       },
       undefined,
       () => {
@@ -563,7 +563,7 @@
         externalCyclist.rotation.y = Math.PI / 2;
         externalCyclist.position.set(0, 0.55, 0.05);
 
-        scene.add(externalCyclist);
+        //scene.add(externalCyclist);
       },
       undefined,
       () => {
