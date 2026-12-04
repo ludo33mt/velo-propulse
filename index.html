@@ -135,6 +135,7 @@
     import { EffectComposer } from "three/addons/postprocessing/EffectComposer.js";
     import { RenderPass } from "three/addons/postprocessing/RenderPass.js";
     import { OutputPass } from "three/addons/postprocessing/OutputPass.js";
+    import { UnrealBloomPass } from "three/addons/postprocessing/UnrealBloomPass.js";
 
     const container = document.getElementById("viewport");
     const fallbackMsg = document.getElementById("fallbackMsg");
@@ -179,6 +180,22 @@
     // Post-traitement (EffectComposer)
     const composer = new EffectComposer(renderer);
     const renderPass = new RenderPass(scene, camera);
+    // Post-traitement (EffectComposer)
+    const composer = new EffectComposer(renderer);
+    const renderPass = new RenderPass(scene, camera);
+
+    // Bloom très subtil : (résolution, force, rayon, seuil de luminosité)
+    const bloomPass = new UnrealBloomPass(
+      new THREE.Vector2(width, height),
+      0.22, // force faible pour rester naturel (0.15 à 0.30 max)
+      0.45, // rayon de diffusion doux
+      0.88  // seuil élevé : seuls le soleil, le panache et les reflets vifs brillent
+    );
+
+    const outputPass = new OutputPass();
+    composer.addPass(renderPass);
+    composer.addPass(bloomPass);
+    composer.addPass(outputPass);
     const outputPass = new OutputPass();
     composer.addPass(renderPass);
     composer.addPass(outputPass);
@@ -993,6 +1010,15 @@
       camera.updateProjectionMatrix();
       renderer.setSize(w, h);
       composer.setSize(w, h);
+      window.addEventListener("resize", () => {
+      const w = container.clientWidth || 900;
+      const h = container.clientHeight || 410;
+      camera.aspect = w / h;
+      camera.updateProjectionMatrix();
+      renderer.setSize(w, h);
+      composer.setSize(w, h);
+      bloomPass.setSize(w, h);
+    });
     });
   </script>
 </body>
