@@ -550,6 +550,15 @@
         }
       });
     }
+    window.addEventListener("resize", () => {
+      const w = container.clientWidth || 900;
+      const h = container.clientHeight || 410;
+      camera.aspect = w / h;
+      camera.updateProjectionMatrix();
+      renderer.setSize(w, h);
+      composer.setSize(w, h);
+      bloomPass.setSize(w, h);
+    });
 
     gltfLoader.load(
       EXTERNAL_MODEL_URL,
